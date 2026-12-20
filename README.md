@@ -129,8 +129,9 @@ Vite te mostrará una dirección como `http://localhost:5173/`.
 
 - **Modo demostración local:** no hay envío real de mensajes. WhatsApp,
   Instagram, Facebook, Telegram y correo son canales *simulados*.
-- Los datos viven **solo en este navegador y este dispositivo**: no se
-  sincronizan entre equipos ni usuarios.
+- **Persistencia:** si Supabase está configurado (`.env.local`), los datos
+  viven en la nube y se comparten entre dispositivos; si no, quedan solo en
+  este navegador (localStorage, ver "Cómo se conserva la información").
 - Sin autenticación (cualquier persona con acceso al navegador ve los datos),
   sin permisos por rol y sin respaldo en la nube.
 - El borrado de un contacto también elimina sus conversaciones y
@@ -144,6 +145,43 @@ Vite te mostrará una dirección como `http://localhost:5173/`.
 - Automatizaciones con n8n y agentes de IA.
 - Base de datos real (p. ej. Supabase) cambiando solo `services/storage.ts`.
 - Autenticación de usuarios y despliegue público cuando corresponda.
+
+## Base de datos: Supabase (PostgreSQL en la nube)
+
+- **Proyecto:** `nexo-crm` (ref `cozberbaojutbblnbjgc`, región `us-east-1`)
+  → https://supabase.com/dashboard/project/cozberbaojutbblnbjgc
+- **Tablas:** `contactos`, `conversaciones`, `mensajes`, `oportunidades`
+  (relacionadas por claves foráneas; ver
+  `supabase/migrations/20261220171523_crear_tablas_crm.sql`).
+- **Conexión:** `src/services/supabase.ts` usa `@supabase/supabase-js` con la
+  URL y la clave pública *anon* de `.env.local` (`VITE_SUPABASE_URL`,
+  `VITE_SUPABASE_ANON_KEY`; plantilla en `.env.example` — ese archivo con
+  secretos reales **no** se sube a git).
+- Al abrir la app: si Supabase responde, los datos se leen de la nube (y si la
+  base está vacía, se siembran los datos ficticios ahí). Si no responde o no
+  hay configuración, la app continúa con localStorage y avisa en pantalla.
+
+Comandos CLI utilizados para crear todo (desde la carpeta del proyecto):
+
+```bash
+npm install -D supabase            # CLI local del proyecto (npx supabase)
+npx supabase init                  # crea supabase/config.jsonc y migraciones/
+npx supabase migration new crear_tablas_crm
+npx supabase projects create nexo-crm --org-id <ORG_ID> --region us-east-1 --db-password <secreto>
+npx supabase link --project-ref <REF>
+npx supabase db push --remote      # aplica las migraciones en la nube
+npx supabase projects api-keys --project-ref <REF>   # clave anon -> .env.local
+```
+
+Para cambiar el esquema en el futuro: crea otra migración
+(`npx supabase migration new <nombre>`, edita el SQL) y vuelve a ejecutar
+`npx supabase db push --remote`.
+
+> ⚠️ **Seguridad (demo):** las políticas RLS actuales permiten acceso total
+> al rol anónimo porque aún no hay autenticación de usuarios. Cualquiera con
+> la URL pública podría leer/modificar los datos. En un sistema real hay que
+> restringirlas a usuarios autenticados. La contraseña de la base vive solo
+> en `.env.local` (ignorado por git), nunca en el repositorio.
 
 ## Publicación en GitHub (repo público + página pública)
 

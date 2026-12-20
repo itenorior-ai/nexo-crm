@@ -4,9 +4,16 @@ import Contacts from './components/Contacts'
 import Conversations from './components/Conversations'
 import Pipeline from './components/Pipeline'
 import { cargarDatos, guardarDatos } from './services/storage'
+import {
+  cargarDesdeSupabase,
+  guardarEnSupabase,
+  haySupabaseConfigurado,
+} from './services/supabase'
+import { crearDatosIniciales } from './data/seed'
 import type { Contact, Conversation, CRMData, Opportunity } from './types'
 
 type Seccion = 'panel' | 'contactos' | 'conversaciones' | 'oportunidades'
+type OrigenDatos = 'supabase' | 'local'
 
 const TITULOS: Record<Seccion, string> = {
   panel: 'Panel general',
@@ -18,27 +25,78 @@ const TITULOS: Record<Seccion, string> = {
 const VACIO: CRMData = { contactos: [], conversaciones: [], oportunidades: [] }
 
 export default function App() {
-  const [datos, setDatos] = useState<CRMData>(() => {
-    try {
-      return cargarDatos()
-    } catch {
-      return VACIO
-    }
-  })
+  const [datos, setDatos] = useState<CRMData>(VACIO)
+  const [cargando, setCargando] = useState(true)
+  const [origen, setOrigen] = useState<OrigenDatos>('local')
   const [seccion, setSeccion] = useState<Seccion>('panel')
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null)
+  const [avisoConexion, setAvisoConexion] = useState<string | null>(null)
 
-  // Cada cambio se conserva en localStorage (ver services/storage.ts).
+  // Carga inicial: intenta Supabase; si falla (o no está configurado), localStorage.
   useEffect(() => {
-    try {
-      guardarDatos(datos)
-      setErrorGuardado(null)
-    } catch (e) {
-      setErrorGuardado(
-        e instanceof Error ? e.message : 'No se pudo guardar la información.',
-      )
+    let cancelado = false
+
+    async function iniciar() {
+      if (haySupabaseConfigurado()) {
+        try {
+          const remoto = await cargarDesdeSupabase()
+          if (cancelado) return
+          if (remoto) {
+            setDatos(remoto)
+            setOrigen('supabase')
+          } else {
+            // Base vacía (primer uso): se siembran los datos ficticios en la nube.
+            const semilla = crearDatosIniciales()
+            await guardarEnSupabase(semilla)
+            if (cancelado) return
+            setDatos(semilla)
+            setOrigen('supabase')
+          }
+        } catch (e) {
+          console.error('No se pudo conectar con Supabase; se usa modo local.', e)
+          if (!cancelado) {
+            setDatos(cargarDatos())
+            setOrigen('local')
+            setAvisoConexion(
+              'No se pudo conectar con Supabase. Se está trabajando con los datos locales de este navegador.',
+            )
+          }
+        }
+      } else {
+        setDatos(cargarDatos())
+        setOrigen('local')
+      }
+      if (!cancelado) setCargando(false)
     }
-  }, [datos])
+
+    void iniciar()
+    return () => {
+      cancelado = true
+    }
+  }, [])
+
+  // Cada cambio se guarda donde corresponda: Supabase o localStorage.
+  useEffect(() => {
+    if (cargando) return
+    if (origen === 'supabase') {
+      guardarEnSupabase(datos)
+        .then(() => setErrorGuardado(null))
+        .catch((e: unknown) =>
+          setErrorGuardado(
+            e instanceof Error ? e.message : 'No se pudo guardar en Supabase.',
+          ),
+        )
+    } else {
+      try {
+        guardarDatos(datos)
+        setErrorGuardado(null)
+      } catch (e) {
+        setErrorGuardado(
+          e instanceof Error ? e.message : 'No se pudo guardar la información.',
+        )
+      }
+    }
+  }, [datos, cargando, origen])
 
   const crearContacto = (c: Contact) =>
     setDatos((d) => ({ ...d, contactos: [...d.contactos, c] }))
@@ -70,6 +128,17 @@ export default function App() {
       ...d,
       oportunidades: d.oportunidades.map((x) => (x.id === o.id ? o : x)),
     }))
+
+  if (cargando) {
+    return (
+      <div className="content">
+        <section className="panel">
+          <h1>Nexo CRM</h1>
+          <p>Cargando los datos del CRM…</p>
+        </section>
+      </div>
+    )
+  }
 
   const nav: { id: Seccion; etiqueta: string }[] = [
     { id: 'panel', etiqueta: 'Panel general' },
@@ -107,17 +176,32 @@ export default function App() {
           ))}
         </nav>
         <p className="sidebar-demo">
-          Modo demostración local · Los datos se guardan solo en este navegador.
+          {origen === 'supabase'
+            ? 'Datos guardados en Supabase (demo, sin autenticación). Las conversaciones son simuladas.'
+            : 'Modo demostración local · Los datos se guardan solo en este navegador.'}
         </p>
       </aside>
 
       <div className="main-column">
         <header className="topbar">
           <h1>{TITULOS[seccion]}</h1>
-          <span className="modo-demo" title="Los datos ficticios se guardan en tu navegador (localStorage)">
-            Modo demostración local
+          <span
+            className="modo-demo"
+            title={
+              origen === 'supabase'
+                ? 'Los datos se leen y guardan en la base de datos Supabase del proyecto nexo-crm.'
+                : 'Los datos ficticios se guardan en tu navegador (localStorage).'
+            }
+          >
+            {origen === 'supabase' ? 'Base de datos: Supabase' : 'Modo demostración local'}
           </span>
         </header>
+
+        {avisoConexion && (
+          <p className="aviso-simulado" role="status">
+            {avisoConexion}
+          </p>
+        )}
 
         {errorGuardado && (
           <p className="mensaje-error" role="alert">
