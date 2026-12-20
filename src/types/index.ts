@@ -1,0 +1,74 @@
+export type Canal = 'WhatsApp' | 'Instagram' | 'Facebook' | 'Telegram' | 'Correo electrónico'
+export type EstadoConversacion = 'Abierta' | 'Pendiente' | 'Resuelta'
+export type Prioridad = 'Baja' | 'Media' | 'Alta'
+export type EtapaOportunidad = 'Nuevo prospecto' | 'Contactado' | 'En negociación' | 'Ganado' | 'Perdido'
+
+export interface Contact {
+  id: string
+  nombre: string
+  correo: string
+  telefono: string
+  empresa: string
+  canalOrigen: Canal
+  etiquetas: string[]
+  notas: string
+  fechaRegistro: string
+}
+
+export interface Message {
+  id: string
+  autor: 'contacto' | 'agente'
+  contenido: string
+  fecha: string
+}
+
+export interface Conversation {
+  id: string
+  contactoId: string
+  canal: Canal
+  mensajes: Message[]
+  fechaUltimoMensaje: string
+  prioridad: Prioridad
+  estado: EstadoConversacion
+  etiquetas: string[]
+}
+
+export interface Opportunity {
+  id: string
+  nombre: string
+  contactoId: string
+  valor: number
+  etapa: EtapaOportunidad
+  notas: string
+  fechaCreacion: string
+}
+
+export interface CRMData {
+  contactos: Contact[]
+  conversaciones: Conversation[]
+  oportunidades: Opportunity[]
+}
+
+export const CANALES: Canal[] = [
+  'WhatsApp',
+  'Instagram',
+  'Facebook',
+  'Telegram',
+  'Correo electrónico',
+]
+
+export const ESTADOS_CONVERSACION: EstadoConversacion[] = [
+  'Abierta',
+  'Pendiente',
+  'Resuelta',
+]
+
+export const PRIORIDADES: Prioridad[] = ['Baja', 'Media', 'Alta']
+
+export const ETAPAS_OPORTUNIDAD: EtapaOportunidad[] = [
+  'Nuevo prospecto',
+  'Contactado',
+  'En negociación',
+  'Ganado',
+  'Perdido',
+]

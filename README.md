@@ -1,0 +1,155 @@
+# Nexo CRM — Fase 011 (primera versión local)
+
+## ¿Qué es este proyecto?
+
+**Nexo CRM** es una aplicación web funcional para centralizar la información de
+clientes de una empresa ficticia: contactos, conversaciones simuladas de varios
+canales y oportunidades comerciales con su pipeline de ventas.
+
+Es la **primera versión** del sistema: funciona 100% en tu navegador, sin
+servidores ni cuentas. Sirve como base para crecer en las próximas clases.
+
+## ¿Qué problema resuelve?
+
+En una empresa pequeña la información de clientes suele estar repartida en
+notas, chats personales y hojas de cálculo. Nexo CRM reúne en un solo lugar:
+
+- Quiénes son los clientes y prospectos (contactos).
+- Qué les hemos respondido y en qué estado está cada conversación.
+- Qué oportunidades comerciales están abiertas, por cuánto dinero y en qué
+  etapa van.
+
+## Tecnologías utilizadas
+
+| Tecnología | Para qué |
+|---|---|
+| React + TypeScript | Interfaz y tipos de datos validados |
+| Vite | Servidor de desarrollo y compilación rápida |
+| CSS (sin librerías) | Diseño sobrio y adaptable, en `src/index.css` |
+| LocalStorage | Guardar los datos en tu navegador (sin base de datos externa) |
+
+No se usa ninguna librería de interfaz ni servicios externos en esta fase.
+Para aprender sobre terminología usada: *Vite* levanta la app en tu máquina;
+*TypeScript* evita errores de tipos (por ejemplo, guardar texto donde va un
+número); *localStorage* es un espacio de almacenamiento que cada navegador
+ofrece a las páginas.
+
+## Cómo está organizado
+
+```
+CRM/
+├── index.html               # Página raíz (título en español)
+├── package.json             # Dependencias y comandos (scripts)
+└── src/
+    ├── main.tsx             # Punto de entrada: monta la app
+    ├── App.tsx              # Shell: menú lateral, encabezado y estado global
+    ├── index.css            # Todos los estilos (layout, tarjetas, badges…)
+    ├── types/
+    │   └── index.ts         # Modelos: Contact, Conversation, Message, Opportunity
+    ├── services/
+    │   └── storage.ts       # Lectura/escritura en localStorage (separado de la UI)
+    ├── data/
+    │   └── seed.ts          # Datos ficticios iniciales (12 contactos, 10 conversaciones, 8 oportunidades)
+    └── components/
+        ├── Dashboard.tsx    # Panel general (indicadores calculados, nada fijo)
+        ├── Contacts.tsx     # Gestión de contactos (CRUD + validaciones)
+        ├── Conversations.tsx# Bandeja de conversaciones simuladas
+        └── Pipeline.tsx     # Tablero Kanban de oportunidades comerciales
+```
+
+**Idea clave del diseño:** `storage.ts` es el único lugar que habla con
+`localStorage`. La interfaz recibe datos y devuelve cambios ya terminados.
+Mañana, sustituir el almacenamiento local por una base de datos real solo
+requerirá tocar ese servicio, no rehacer las pantallas.
+
+### Modelos de datos (resumen)
+
+- `Contact`: id, nombre, correo, teléfono, empresa, canal de origen,
+  etiquetas, notas y fecha de registro.
+- `Conversation`: id, `contactoId` (a qué contacto pertenece), canal,
+  historial de `Message[]`, fecha del último mensaje, prioridad, estado
+  (Abierta / Pendiente / Resuelta) y etiquetas.
+- `Message`: id, autor (`contacto` o `agente`), contenido y fecha.
+- `Opportunity`: id, nombre, `contactoId`, valor estimado (MXN), etapa
+  (Nuevo prospecto → Contactado → En negociación → Ganado / Perdido), notas
+  y fecha de creación.
+
+Un contacto puede tener varias conversaciones y oportunidades; las relaciones
+se hacen por `contactoId`, sin duplicar datos del contacto.
+
+## Cómo iniciar la aplicación
+
+Necesitas **Node.js** (incluye `npm`). Verificación ya realizada en esta
+máquina: Node v26.13.0 y npm 11.20.0.
+
+Desde la terminal, dentro de esta carpeta (`CRM`):
+
+```bash
+npm install   # solo la primera vez: descarga las dependencias
+npm run dev   # arranca la aplicación
+```
+
+Vite te mostrará una dirección como `http://localhost:5173/`.
+Ábrela en tu navegador. Para detener el servidor: `Ctrl + C` en la terminal.
+
+> **Aviso sobre el puerto:** si `5173` está ocupado, Vite usa el siguiente
+> libre (5174, 5175…) y lo imprime en la terminal. Usa la dirección que
+> muestre tu terminal.
+
+## Cómo se conserva la información
+
+- Al abrir la app por primera vez se cargan los datos ficticios de ejemplo
+  (12 contactos, 10 conversaciones y 8 oportunidades).
+- Cada cambio (crear/editar contacto, responder una conversación, cambiar una
+  etapa…) se guarda automáticamente en `localStorage` del navegador con la
+  clave `nexo-crm-data-v1`.
+- Al recargar o cerrar y volver a abrir, tus datos **siguen ahí**. Los datos
+  de ejemplo **no vuelven a cargarse** sobre tus registros.
+- Si el navegador no puede leer/escribir, la app muestra un mensaje de error
+  en pantalla y conserva una copia de seguridad del dato dañado en la clave
+  `nexo-crm-data-v1-respaldo` (no borra en silencio).
+- Borrar el historial/datos del sitio en el navegador elimina los datos
+  locales: en ese caso la app volverá a cargar los datos de ejemplo.
+
+## Cómo comprobar que funciona
+
+1. `npm run build` debe terminar sin errores (compilación de producción).
+2. En el Panel general verás 6 indicadores calculados desde los datos.
+3. Crea un contacto nuevo: el total del panel aumenta y el contacto aparece
+   en la lista de Contactos.
+4. Recarga la página (F5): el contacto sigue ahí.
+5. En Conversaciones, responde un mensaje: aparece en el historial con fecha
+   y hora; cambia el estado a Resuelta y el panel lo refleja.
+6. En Oportunidades, crea una oportunidad y muévela de etapa con el selector
+   de la tarjeta: el tablero y los indicadores se actualizan al instante.
+7. Intenta registrar un contacto con un correo ya existente: la app lo
+   impide y explica por qué.
+
+## Limitaciones de esta versión (Fase 011)
+
+- **Modo demostración local:** no hay envío real de mensajes. WhatsApp,
+  Instagram, Facebook, Telegram y correo son canales *simulados*.
+- Los datos viven **solo en este navegador y este dispositivo**: no se
+  sincronizan entre equipos ni usuarios.
+- Sin autenticación (cualquier persona con acceso al navegador ve los datos),
+  sin permisos por rol y sin respaldo en la nube.
+- El borrado de un contacto también elimina sus conversaciones y
+  oportunidades asociadas (no hay papelera ni recuperación).
+- El diseño es funcional y responsive, pensado para aprender la arquitectura;
+  el pulido visual fino es trabajo de fases posteriores.
+
+## Qué se agregará después (fuera de esta fase)
+
+- Integraciones reales (WhatsApp/Telegram/Instagram/Facebook) vía APIs.
+- Automatizaciones con n8n y agentes de IA.
+- Base de datos real (p. ej. Supabase) cambiando solo `services/storage.ts`.
+- Autenticación de usuarios y despliegue público cuando corresponda.
+
+## Comandos útiles
+
+```bash
+npm install     # instalar dependencias (primera vez)
+npm run dev     # desarrollo local en http://localhost:5173
+npm run build   # compilación de producción (verificación)
+npm run preview # ver la compilación localmente tras el build
+```
