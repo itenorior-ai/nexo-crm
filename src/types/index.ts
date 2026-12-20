@@ -1,4 +1,10 @@
-export type Canal = 'WhatsApp' | 'Instagram' | 'Facebook' | 'Telegram' | 'Correo electrónico'
+export type Canal =
+  | 'WhatsApp'
+  | 'Instagram'
+  | 'Facebook'
+  | 'Telegram'
+  | 'Correo electrónico'
+  | 'Web'
 export type EstadoConversacion = 'Abierta' | 'Pendiente' | 'Resuelta'
 export type Prioridad = 'Baja' | 'Media' | 'Alta'
 export type EtapaOportunidad = 'Nuevo prospecto' | 'Contactado' | 'En negociación' | 'Ganado' | 'Perdido'
@@ -55,6 +61,7 @@ export const CANALES: Canal[] = [
   'Facebook',
   'Telegram',
   'Correo electrónico',
+  'Web',
 ]
 
 export const ESTADOS_CONVERSACION: EstadoConversacion[] = [

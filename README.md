@@ -183,6 +183,55 @@ Para cambiar el esquema en el futuro: crea otra migración
 > restringirlas a usuarios autenticados. La contraseña de la base vive solo
 > en `.env.local` (ignorado por git), nunca en el repositorio.
 
+## Integraciones (canales, API, MCP y chatbot IA)
+
+La app tiene dos secciones nuevas:
+
+### 1. Integraciones
+URLs de webhook (base `https://cozberbaojutbblnbjgc.supabase.co/functions/v1`):
+
+| Canal | Función | Secreto en Supabase Secrets |
+|---|---|---|
+| Telegram | `telegram-webhook` | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_SECRET_TOKEN` (opc.) |
+| WhatsApp | `whatsapp-webhook` | `META_VERIFY_TOKEN`, `META_ACCESS_TOKEN` (opc.) |
+| Facebook / Instagram | `meta-webhook?canal=facebook\|instagram` | `META_VERIFY_TOKEN`, `META_ACCESS_TOKEN` (opc.) |
+| Página web | `web-webhook` | — (POST `{nombre, mensaje, correo?, sessionId?}`) |
+| n8n (entrante) | `n8n-webhook` | header `x-webhook-secret` = `WEBHOOK_SECRET` |
+| API REST | `crm-api` | header `x-api-key` = `CRM_API_KEY` |
+
+- **API REST** (`crm-api`): `GET/POST/PATCH/DELETE /contactos`,
+  `GET /conversaciones`, `POST /conversaciones/mensaje`, `GET/POST/PATCH
+  /oportunidades`, `GET /resumen`. Sin la clave responde `401`.
+- **n8n saliente:** si existe en `configuraciones` la clave `n8n` con
+  `{"url": "...", "secreto": "..."}`, un trigger con `pg_net` avisará a esa
+  URL en cada mensaje nuevo y cambio de etapa de oportunidad.
+- **Agentes IA:** el chatbot usa **Claude** si existe `ANTHROPIC_API_KEY`,
+  si no **ChatGPT** si existe `OPENAI_API_KEY`, y si no hay ninguna clave,
+  un responder local. **Muse de Meta** queda previsto como proveedor
+  cuando exista su API/clave. Las claves viven solo en Supabase Secrets
+  (`npx supabase secrets set ANTHROPIC_API_KEY=...`), nunca en el frontend.
+
+> Para recibir mensajes reales de Telegram/WhatsApp/Meta faltan **tus**
+> cuentas y tokens de esas plataformas (crear el bot/app y pegar el token
+> como secreto). El código, las rutas y la verificación de webhooks ya
+> están desplegados y probados con payloads de ejemplo.
+
+### 2. Chatbot IA (solo responde con este CRM)
+Sección **Chatbot IA**: contesta únicamente con contactos, conversaciones y
+oportunidades guardados en Supabase (recupera coincidencias y las pasa al
+modelo con instrucción estricta de no inventar; sin clave de IA usa una
+plantilla local con los mismos datos). Si algo no está en el CRM, lo dice.
+
+### Servidor MCP (`mcp-server/`)
+Servidor MCP (stdio) con 12 herramientas del CRM para Claude, ChatGPT y
+otros clientes compatibles. Ver `mcp-server/README.md` (configuración JSON
+incluida). Resumen rápido:
+
+```bash
+cd mcp-server && npm install && npm run build
+# SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY (o ANON) en el entorno del cliente MCP
+```
+
 ## Publicación en GitHub (repo público + página pública)
 
 - **Repositorio:** https://github.com/itenorior-ai/nexo-crm

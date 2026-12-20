@@ -210,3 +210,43 @@ export function guardarEnSupabase(datos: CRMData): Promise<void> {
   )
   return cola
 }
+
+// ---------- Configuraciones (sección Integraciones) ----------
+
+export interface ConfiguracionCanal {
+  habilitado: boolean
+  nota?: string
+}
+
+/** Lee la tabla `configuraciones` (clave -> valor jsonb). */
+export async function cargarConfiguraciones(): Promise<
+  Record<string, ConfiguracionCanal>
+> {
+  const supabase = obtenerSupabase()
+  if (!supabase) return {}
+  const { data, error } = await supabase.from('configuraciones').select('clave, valor')
+  if (error) throw errorDeSupabase('No se pudieron leer las configuraciones', error.message)
+  const resultado: Record<string, ConfiguracionCanal> = {}
+  for (const fila of (data ?? []) as { clave: string; valor: ConfiguracionCanal }[]) {
+    resultado[fila.clave] = {
+      habilitado: Boolean(fila.valor?.habilitado),
+      nota: fila.valor?.nota,
+    }
+  }
+  return resultado
+}
+
+/** Guarda una configuración puntual (upsert por clave). */
+export async function guardarConfiguracion(
+  clave: string,
+  valor: ConfiguracionCanal,
+): Promise<void> {
+  const supabase = obtenerSupabase()
+  if (!supabase) throw new Error('Supabase no está configurado.')
+  const { error } = await supabase.from('configuraciones').upsert({
+    clave,
+    valor,
+    actualizado_en: new Date().toISOString(),
+  })
+  if (error) throw errorDeSupabase('No se pudo guardar la configuración', error.message)
+}

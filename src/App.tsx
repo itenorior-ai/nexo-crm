@@ -4,15 +4,26 @@ import Contacts from './components/Contacts'
 import Conversations from './components/Conversations'
 import Pipeline from './components/Pipeline'
 import { cargarDatos, guardarDatos } from './services/storage'
+import Integrations from './components/Integrations'
+import type { ConfiguracionCanal } from './components/Integrations'
+import Chatbot from './components/Chatbot'
 import {
+  cargarConfiguraciones,
   cargarDesdeSupabase,
+  guardarConfiguracion,
   guardarEnSupabase,
   haySupabaseConfigurado,
 } from './services/supabase'
 import { crearDatosIniciales } from './data/seed'
 import type { Contact, Conversation, CRMData, Opportunity } from './types'
 
-type Seccion = 'panel' | 'contactos' | 'conversaciones' | 'oportunidades'
+type Seccion =
+  | 'panel'
+  | 'contactos'
+  | 'conversaciones'
+  | 'oportunidades'
+  | 'integraciones'
+  | 'chatbot'
 type OrigenDatos = 'supabase' | 'local'
 
 const TITULOS: Record<Seccion, string> = {
@@ -20,7 +31,11 @@ const TITULOS: Record<Seccion, string> = {
   contactos: 'Contactos',
   conversaciones: 'Conversaciones',
   oportunidades: 'Oportunidades comerciales',
+  integraciones: 'Integraciones',
+  chatbot: 'Chatbot IA',
 }
+
+const CLAVE_CONFIG_LOCAL = 'nexo-crm-configuraciones-v1'
 
 const VACIO: CRMData = { contactos: [], conversaciones: [], oportunidades: [] }
 
@@ -31,6 +46,9 @@ export default function App() {
   const [seccion, setSeccion] = useState<Seccion>('panel')
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null)
   const [avisoConexion, setAvisoConexion] = useState<string | null>(null)
+  const [configuraciones, setConfiguraciones] = useState<
+    Record<string, ConfiguracionCanal>
+  >({})
 
   // Carga inicial: intenta Supabase; si falla (o no está configurado), localStorage.
   useEffect(() => {
@@ -44,6 +62,11 @@ export default function App() {
           if (remoto) {
             setDatos(remoto)
             setOrigen('supabase')
+            try {
+              setConfiguraciones(await cargarConfiguraciones())
+            } catch {
+              setConfiguraciones({})
+            }
           } else {
             // Base vacía (primer uso): se siembran los datos ficticios en la nube.
             const semilla = crearDatosIniciales()
@@ -65,6 +88,14 @@ export default function App() {
       } else {
         setDatos(cargarDatos())
         setOrigen('local')
+        try {
+          const rawConfig = localStorage.getItem(CLAVE_CONFIG_LOCAL)
+          if (rawConfig) {
+            setConfiguraciones(JSON.parse(rawConfig) as Record<string, ConfiguracionCanal>)
+          }
+        } catch {
+          setConfiguraciones({})
+        }
       }
       if (!cancelado) setCargando(false)
     }
@@ -129,6 +160,30 @@ export default function App() {
       oportunidades: d.oportunidades.map((x) => (x.id === o.id ? o : x)),
     }))
 
+  const guardarConfiguracionCanal = (clave: string, valor: ConfiguracionCanal) => {
+    setConfiguraciones((prev) => {
+      const siguiente = { ...prev, [clave]: valor }
+      if (origen === 'supabase') {
+        guardarConfiguracion(clave, valor)
+          .then(() => setErrorGuardado(null))
+          .catch((e: unknown) =>
+            setErrorGuardado(
+              e instanceof Error
+                ? e.message
+                : 'No se pudo guardar la configuración en Supabase.',
+            ),
+          )
+      } else {
+        try {
+          localStorage.setItem(CLAVE_CONFIG_LOCAL, JSON.stringify(siguiente))
+        } catch {
+          setErrorGuardado('No se pudo guardar la configuración local.')
+        }
+      }
+      return siguiente
+    })
+  }
+
   if (cargando) {
     return (
       <div className="content">
@@ -145,6 +200,8 @@ export default function App() {
     { id: 'contactos', etiqueta: 'Contactos' },
     { id: 'conversaciones', etiqueta: 'Conversaciones' },
     { id: 'oportunidades', etiqueta: 'Oportunidades' },
+    { id: 'integraciones', etiqueta: 'Integraciones' },
+    { id: 'chatbot', etiqueta: 'Chatbot IA' },
   ]
 
   return (
@@ -233,6 +290,19 @@ export default function App() {
               onEditar={editarOportunidad}
             />
           )}
+          {seccion === 'integraciones' && (
+            <Integrations
+              configuraciones={configuraciones}
+              onGuardar={guardarConfiguracionCanal}
+              supabaseConfigurado={origen === 'supabase'}
+              urlBase={
+                haySupabaseConfigurado()
+                  ? (import.meta.env.VITE_SUPABASE_URL as string)
+                  : null
+              }
+            />
+          )}
+          {seccion === 'chatbot' && <Chatbot datos={datos} />}
         </main>
       </div>
     </div>
