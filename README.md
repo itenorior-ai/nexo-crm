@@ -145,6 +145,30 @@ Vite te mostrará una dirección como `http://localhost:5173/`.
 - Base de datos real (p. ej. Supabase) cambiando solo `services/storage.ts`.
 - Autenticación de usuarios y despliegue público cuando corresponda.
 
+## Publicación en GitHub (repo público + página pública)
+
+- **Repositorio:** https://github.com/itenorior-ai/nexo-crm
+- **Página pública (GitHub Pages):** https://itenorior-ai.github.io/nexo-crm/
+
+La página se sirve desde la carpeta `docs/` de la rama `main` (es la
+compilación de producción: el resultado de `npm run build` copiado a `docs/`).
+Por eso Vite usa `base: './'` en `vite.config.ts` (rutas relativas, para que
+funcione bajo el subdirectorio `/nexo-crm/`).
+
+**Para publicar una nueva versión** después de cambiar código:
+
+```bash
+npm run build
+rm -rf docs && cp -r dist docs
+git add docs && git commit -m "Actualizar sitio publicado" && git push
+```
+
+> Nota de aprendizaje: la alternativa moderna es desplegar con GitHub Actions
+> (`.github/workflows/deploy.yml`), pero requiere que el token de `gh` tenga
+> el permiso `workflow` (`gh auth refresh -h github.com -s workflow`). Sin ese
+> permiso GitHub rechaza subir archivos de workflow; por eso esta publicación
+> usa el método `docs/`, que no lo necesita.
+
 ## Comandos útiles
 
 ```bash
