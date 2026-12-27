@@ -21,6 +21,8 @@
 | 15 | Operador no ejecuta acciones de admin | Permiso denegado por rol | Roles/audit aún no implementados (Fase 2); existe Auth (Fase 1) | ❌ Pendiente | STATUS.md |
 | 16 | Control humano bloquea IA | Agente no envía tras escalamiento | HITL en servidor es Fase 3 | ❌ Pendiente | STATUS.md |
 | 17 | Secretos fuera del frontend/repo | `.env.local` ignorado; claves solo en Secrets | `git check-ignore` OK para `.env.local` y `.vercel`; Vercel env cifrado | ✅ Pasa | Terminal |
+| 18 | Despliegue Vercel (producción) | URL pública sirve la versión Fase 1 | Ready; alias `nexo-crm-wheat.vercel.app` sirve asset nuevo y puerta de login, sin errores | ✅ Pasa | `vercel ls/inspect` + navegador |
+| 19 | Despliegue GitHub Pages | Sirve la versión Fase 1 | HTTP 200 con asset nuevo (`BBu0AtRE`) | ✅ Pasa | curl |
 
 ## Notas
 - Usuario demo de pruebas: `demo@nexo.ejemplo` (confirmado por Admin API; su
