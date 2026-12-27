@@ -43,6 +43,11 @@
 | 37 | Guardado desde el navegador no borra mensajes recién llegados | Solo escribe lo cambiado en pantalla | 5 de 5 casos con base simulada | ✅ Pasa | Script Node |
 | 38 | Foto recibida por Telegram (update simulado) | Aparece anotada en la conversación | `[Foto recibido en Telegram] mi foto` | ✅ Pasa | Script contra producción |
 | 39 | Telegram ida y vuelta en la versión publicada en Vercel | Llega al CRM y la respuesta llega a Telegram | Confirmado por la usuaria del proyecto | ✅ Pasa | Prueba manual |
+| 40 | Webhook en Vercel registrado (`setWebhook` / `getWebhookInfo`) | URL de producción, sin errores | URL correcta, pendientes 0, sin `last_error_message`, IP 216.198.79.195 | ✅ Pasa | API de Telegram |
+| 41 | Batería del endpoint: 40 salud, 30 sin secret, 30 secret falso | 200 / 401 / 401 | 100 de 100 | ✅ Pasa | Script contra producción |
+| 42 | Update firmado → Vercel → Supabase → respuesta por Telegram | 200 y respuesta entregada | 200 en 0.47 s; Telegram 200, `message_id` 14 | ✅ Pasa | `webhook_eventos` |
+| 43 | Responder desde la bandeja en Vercel | Llega a Telegram | «Enviado por Telegram», evento `respuesta_enviada` | ✅ Pasa | Navegador + `webhook_eventos` |
+| 44 | Mensaje escrito en la app de Telegram a través del webhook nuevo | Entra y recibe respuesta | Falta que la usuaria envíe uno | ⏳ Pendiente | — |
 
 ## Notas
 - Usuario demo de pruebas: `demo@nexo.ejemplo` (confirmado por Admin API; su

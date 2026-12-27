@@ -169,6 +169,9 @@ Deno.serve(async (req: Request) => {
         .eq('id', conversacion.id)
         .maybeSingle()
       if ((vigente?.modo_control ?? 'humano') === 'humano') {
+        await registrarEvento(supabase, 'Telegram', 'envio_cancelado_control_humano', {
+          conversacionId: conversacion.id,
+        })
         return respuestaJson({ ok: true, conversacionId: conversacion.id, contactoId: contacto.id, respuestaAutomatica: 'ninguna' }, 200)
       }
       const esBorrador = modo === 'copiloto' || vigente?.modo_control === 'copiloto'
@@ -207,12 +210,16 @@ Deno.serve(async (req: Request) => {
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ chat_id: chat.id, text: textoRespuesta }),
             })
-            if (!r.ok) {
-              await registrarEvento(supabase, 'Telegram', 'error_envio_autonomo', {
-                conversacionId: conversacion.id,
-                statusTelegram: r.status,
-              })
-            }
+            // Telegram explica el fallo; si el grupo migró, da el nuevo chat_id.
+            const resultado = await r.json().catch(() => null)
+            await registrarEvento(supabase, 'Telegram', r.ok ? 'respuesta_automatica_enviada' : 'error_envio_autonomo', {
+              conversacionId: conversacion.id,
+              updateId: body.update_id,
+              statusTelegram: r.status,
+              messageId: resultado?.result?.message_id,
+              error: resultado?.description,
+              nuevoChatId: resultado?.parameters?.migrate_to_chat_id,
+            })
           } catch (error) {
             console.error('No se pudo responder por Telegram:', error)
           }

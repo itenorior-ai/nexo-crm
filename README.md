@@ -192,7 +192,7 @@ URLs de webhook (base `https://cozberbaojutbblnbjgc.supabase.co/functions/v1`):
 
 | Canal | Función | Secreto en Supabase Secrets |
 |---|---|---|
-| Telegram | `telegram-webhook` | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_SECRET_TOKEN` (opc.) |
+| Telegram | URL pública: `https://nexo-crm-wheat.vercel.app/api/telegram/webhook` (reenvía a `telegram-webhook`) | `TELEGRAM_BOT_TOKEN` y `TELEGRAM_SECRET_TOKEN` en Supabase; `TELEGRAM_SECRET_TOKEN` también en Vercel. Rotación: ver `api/telegram/webhook.ts` |
 | WhatsApp | `whatsapp-webhook` | `META_VERIFY_TOKEN`, `META_ACCESS_TOKEN` (opc.) |
 | Facebook / Instagram | `meta-webhook?canal=facebook\|instagram` | `META_VERIFY_TOKEN`, `META_ACCESS_TOKEN` (opc.) |
 | Página web | `web-webhook` | — (POST `{nombre, mensaje, correo?, sessionId?}`) |
