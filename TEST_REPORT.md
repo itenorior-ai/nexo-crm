@@ -14,7 +14,7 @@
 | 8 | Realtime sin recargar | Mensaje insertado por REST aparece en bandeja | `PRUEBA-REALTIME-F1` visible sin recargar; luego borrado (204) | ✅ Pasa | Navegador + REST |
 | 9 | Modo oscuro | `data-tema=oscuro` al alternar | `oscuro` tras clic en «Modo oscuro» | ✅ Pasa | Navegador (DOM) |
 | 10 | Webhook Telegram duplicado (mismo chat 2×) | No crea contacto/conversación duplicados | Mismo `contactoId` y `conversacionId` en ambos POST; limpieza 200 | ✅ Pasa (contacto/conv) | Script terminal contra Edge Function |
-| 11 | Dedup por `update_id` de Telegram | Mensaje repetido exacto no se guarda 2× | No implementado aún: el 2º POST agrega otro mensaje igual | ❌ Pendiente | Observado en prueba #10 |
+| 11 | Dedup por `update_id` de Telegram | Update repetido no se guarda 2× | El repetido se ignora (webhook en producción) | ✅ Pasa | Script contra producción |
 | 12 | API rechaza credenciales inválidas | 401 sin `x-api-key` | 401 sin clave / 200 con clave (sesión anterior) | ✅ Pasa | Pruebas de integración 2026-12-20 |
 | 13 | Telegram real bidireccional | Mensaje real recibido y respondido en Telegram | Sin token de bot del usuario: no ejecutable aún | ⏳ Bloqueada | Requiere `TELEGRAM_BOT_TOKEN` |
 | 14 | Aislamiento entre workspaces | Usuario A no ve datos de B | Workspace demo + `es_miembro()` en RLS; usuario aislado ve 0 (ver #23) | ✅ Pasa | Navegador (Fase 2) |
@@ -34,7 +34,15 @@
 | 28 | Clasificación automática | Mensaje de cotización → categoría Ventas en BD | Webhook simulado: `categoria: Ventas` en respuesta y guardada en BD | ✅ Pasa | Script terminal |
 | 29 | Agent Studio: agentes BD | 7 agentes semilla visibles | Recepción y Clasificador `activo`, resto `borrador`; tabla en UI | ✅ Pasa | REST + navegador |
 | 30 | Registro de ejecuciones IA | Cada llamada IA/local deja rastro en `agente_runs` | Run `omitido` (sin claves IA) con detalle de costo no calculado | ✅ Pasa | REST (service role) |
-| 31 | Copiloto con OpenRouter | Responde vía OpenRouter si hay clave | Sin `OPENROUTER_API_KEY` aún: responde `fuente: local` (etiquetado) | ⏳ Bloqueada | Requiere la clave del usuario |
+| 31 | Copiloto/chatbot y clasificación con OpenRouter | Responden vía OpenRouter | `fuente: openrouter` / `ia` (`openai/gpt-4o-mini`); corregido el conteo por etapa del chatbot | ✅ Pasa | Script contra producción |
+| 32 | Fase 4: compilación (app, MCP) y `deno check` (crm-api, chatbot) | Sin errores | OK | ✅ Pasa | Terminal |
+| 33 | Fase 4: pantalla Automatización y Reportes en modo local | Se muestran sin errores de consola | OK (no se probó guardar ni exportar) | ✅ Pasa (visual) | Navegador |
+| 34 | Fase 4 desplegada: tareas, clasificar, borrador, categoría/responsable, etapa Cotización y chatbot protegido (401 con clave pública, 200 con `x-api-key`) | Responden según contrato | 14 de 14 comprobaciones | ✅ Pasa | Script contra producción |
+| 36 | Producción en Vercel tras el despliegue | Carga y, con sesión, muestra lo nuevo | Carga la pantalla de login; falta revisar con sesión iniciada | ⏳ Pendiente | Navegador |
+| 35 | Flujos n8n | Importan y ejecutan | Solo validado el JSON y sus conexiones | ⏳ Pendiente | — |
+| 37 | Guardado desde el navegador no borra mensajes recién llegados | Solo escribe lo cambiado en pantalla | 5 de 5 casos con base simulada | ✅ Pasa | Script Node |
+| 38 | Foto recibida por Telegram (update simulado) | Aparece anotada en la conversación | `[Foto recibido en Telegram] mi foto` | ✅ Pasa | Script contra producción |
+| 39 | Telegram ida y vuelta en la versión publicada en Vercel | Llega al CRM y la respuesta llega a Telegram | Confirmado por la usuaria del proyecto | ✅ Pasa | Prueba manual |
 
 ## Notas
 - Usuario demo de pruebas: `demo@nexo.ejemplo` (confirmado por Admin API; su

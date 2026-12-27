@@ -1,0 +1,6 @@
+.rep-cabecera { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.rep-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; }
+.rep-titulo { font-size: .95rem; margin-bottom: 8px; }
+.rep-fila { display: grid; grid-template-columns: 140px 1fr 32px; gap: 8px; align-items: center; margin-bottom: 6px; font-size: .9rem; }
+.rep-pista { background: var(--gris-suave); border-radius: 999px; height: 10px; }
+.rep-barra { background: var(--acento); border-radius: 999px; height: 100%; }

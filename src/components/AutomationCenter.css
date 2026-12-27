@@ -1,0 +1,7 @@
+.auto-wrap { display: flex; flex-direction: column; gap: 20px; }
+.auto-check { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.auto-nota { color: var(--texto-suave); margin: 0 0 14px; }
+.auto-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.auto-card { border: 1px solid var(--borde); border-radius: 12px; padding: 14px; overflow-wrap: anywhere; }
+.auto-card h3 { font-size: 1rem; margin-bottom: 6px; }
+.auto-card p { margin: 0 0 8px; }

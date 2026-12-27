@@ -18,6 +18,8 @@ export const CANALES_VALIDOS = [
 export const ETAPAS_VALIDAS = [
   'Nuevo prospecto',
   'Contactado',
+  'Calificado',
+  'Cotización',
   'En negociación',
   'Ganado',
   'Perdido',
@@ -193,6 +195,7 @@ export interface ParamsGuardarMensaje {
   canal: string
   texto: string
   autor: 'contacto' | 'agente'
+  esBorrador?: boolean
 }
 
 /**
@@ -252,6 +255,7 @@ export async function guardarMensajeEnConversacion(
       autor,
       contenido: texto,
       fecha: ahora,
+      es_borrador: params.esBorrador ?? false,
     })
     .select('*')
     .single()

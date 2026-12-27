@@ -64,6 +64,8 @@ const ESTADOS_CONVERSACION = ['Abierta', 'Pendiente', 'Resuelta'] as const
 const ETAPAS_OPORTUNIDAD = [
   'Nuevo prospecto',
   'Contactado',
+  'Calificado',
+  'Cotización',
   'En negociación',
   'Ganado',
   'Perdido',
@@ -470,7 +472,7 @@ server.registerTool(
       etapa: z
         .string()
         .optional()
-        .describe('Filtrar por etapa: Nuevo prospecto, Contactado, En negociación, Ganado o Perdido'),
+        .describe('Filtrar por etapa: Nuevo prospecto, Contactado, Calificado, Cotización, En negociación, Ganado o Perdido'),
       limite: z.number().int().positive().optional().default(50).describe('Máximo de resultados (por defecto 50)'),
     },
   },
@@ -555,7 +557,7 @@ server.registerTool(
   'cambiar_etapa_oportunidad',
   {
     description:
-      'Mueve una oportunidad a otra etapa del pipeline: Nuevo prospecto, Contactado, En negociación, Ganado o Perdido.',
+      'Mueve una oportunidad a otra etapa del pipeline: Nuevo prospecto, Contactado, Calificado, Cotización, En negociación, Ganado o Perdido.',
     inputSchema: {
       id: z.string().min(1).describe('Id de la oportunidad'),
       etapa: z.enum(ETAPAS_OPORTUNIDAD).describe('Nueva etapa'),
@@ -692,6 +694,66 @@ server.registerTool(
       })),
       mensajes: mensajesRes.data ?? [],
     })
+  },
+)
+
+// 13) ----------------------------------------------------------------------
+server.registerTool(
+  'listar_tareas',
+  {
+    description: 'Lista las tareas del CRM, ordenadas por vencimiento. Se puede filtrar por completadas.',
+    inputSchema: {
+      completada: z.boolean().optional().describe('true = solo completadas, false = solo pendientes'),
+      limite: z.number().int().positive().optional().default(50).describe('Máximo de resultados'),
+    },
+  },
+  async ({ completada, limite }) => {
+    const supabase = obtenerSupabase()
+    if (!supabase) return falloConfig()
+
+    let consulta = supabase
+      .from('tareas')
+      .select('*')
+      .order('vencimiento', { ascending: true, nullsFirst: false })
+      .limit(limitar(limite, 50))
+    if (completada !== undefined) consulta = consulta.eq('completada', completada)
+
+    const { data, error } = await consulta
+    if (error) return fallo(`No se pudieron listar las tareas: ${error.message}`)
+    return exito(data ?? [])
+  },
+)
+
+// 14) ----------------------------------------------------------------------
+server.registerTool(
+  'crear_tarea',
+  {
+    description: 'Crea una tarea o recordatorio, opcionalmente ligada a un contacto.',
+    inputSchema: {
+      titulo: z.string().trim().min(1).describe('Título de la tarea'),
+      descripcion: z.string().optional(),
+      contactoId: z.string().optional().describe('Id del contacto (opcional)'),
+      prioridad: z.enum(['Baja', 'Media', 'Alta']).optional(),
+      vencimiento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('YYYY-MM-DD'),
+    },
+  },
+  async ({ titulo, descripcion, contactoId, prioridad, vencimiento }) => {
+    const supabase = obtenerSupabase()
+    if (!supabase) return falloConfig()
+
+    const { data, error } = await supabase
+      .from('tareas')
+      .insert({
+        titulo,
+        descripcion: descripcion ?? '',
+        contacto_id: contactoId ?? null,
+        prioridad: prioridad ?? 'Media',
+        vencimiento: vencimiento ?? null,
+      })
+      .select()
+      .single()
+    if (error) return fallo(`No se pudo crear la tarea: ${error.message}`)
+    return exito(data)
   },
 )
 

@@ -91,6 +91,9 @@ export async function cargarDesdeSupabase(): Promise<CRMData | null> {
   const supabase = obtenerSupabase()
   if (!supabase) throw new Error('Supabase no está configurado (faltan VITE_SUPABASE_URL o VITE_SUPABASE_ANON_KEY).')
 
+  // No leer mientras hay un guardado en curso.
+  await cola.catch(() => undefined)
+
   const [contactosRes, conversacionesRes, mensajesRes, oportunidadesRes] = await Promise.all([
     supabase.from('contactos').select('*'),
     supabase.from('conversaciones').select('*'),
@@ -171,40 +174,10 @@ export async function cargarDesdeSupabase(): Promise<CRMData | null> {
   }
 }
 
-async function ejecutarGuardado(datos: CRMData): Promise<void> {
-  const supabase = obtenerSupabase()
-  if (!supabase) throw new Error('Supabase no está configurado.')
+type Tabla = 'contactos' | 'conversaciones' | 'mensajes' | 'oportunidades'
+type Fila = Record<string, unknown> & { id: string }
 
-  // 1) Borrados: filas que ya no están en el estado actual (hijas primero).
-  const idsActuales = {
-    contactos: new Set(datos.contactos.map((c) => c.id)),
-    conversaciones: new Set(datos.conversaciones.map((c) => c.id)),
-    mensajes: new Set<string>(),
-    oportunidades: new Set(datos.oportunidades.map((o) => o.id)),
-  }
-  for (const conv of datos.conversaciones) {
-    for (const msg of conv.mensajes) idsActuales.mensajes.add(msg.id)
-  }
-
-  const tablas: { nombre: 'contactos' | 'conversaciones' | 'mensajes' | 'oportunidades'; vigentes: Set<string> }[] = [
-    { nombre: 'mensajes', vigentes: idsActuales.mensajes },
-    { nombre: 'oportunidades', vigentes: idsActuales.oportunidades },
-    { nombre: 'conversaciones', vigentes: idsActuales.conversaciones },
-    { nombre: 'contactos', vigentes: idsActuales.contactos },
-  ]
-  for (const tabla of tablas) {
-    const { data, error } = await supabase.from(tabla.nombre).select('id')
-    if (error) throw errorDeSupabase('No se pudo leer Supabase al guardar', error.message)
-    const aBorrar = ((data ?? []) as { id: string }[])
-      .map((r) => r.id)
-      .filter((id) => !tabla.vigentes.has(id))
-    if (aBorrar.length > 0) {
-      const { error: errorBorrado } = await supabase.from(tabla.nombre).delete().in('id', aBorrar)
-      if (errorBorrado) throw errorDeSupabase(`No se pudo borrar en ${tabla.nombre}`, errorBorrado.message)
-    }
-  }
-
-  // 2) Upserts: padres primero para respetar las claves foráneas.
+function aFilas(datos: CRMData): Record<Tabla, Fila[]> {
   const filasContactos = datos.contactos.map((c) => ({
     id: c.id, nombre: c.nombre, correo: c.correo, telefono: c.telefono,
     empresa: c.empresa, canal_origen: c.canalOrigen, etiquetas: c.etiquetas,
@@ -231,27 +204,76 @@ async function ejecutarGuardado(datos: CRMData): Promise<void> {
     etapa: o.etapa, notas: o.notas, fecha_creacion: o.fechaCreacion,
   }))
 
-  const upserts: { nombre: string; filas: Record<string, unknown>[] }[] = [
-    { nombre: 'contactos', filas: filasContactos },
-    { nombre: 'conversaciones', filas: filasConversaciones },
-    { nombre: 'mensajes', filas: filasMensajes },
-    { nombre: 'oportunidades', filas: filasOportunidades },
-  ]
-  for (const { nombre, filas } of upserts) {
+  return {
+    contactos: filasContactos,
+    conversaciones: filasConversaciones,
+    mensajes: filasMensajes,
+    oportunidades: filasOportunidades,
+  }
+}
+
+/**
+ * Escribe SOLO lo que cambió en esta pantalla. Lo que la app no conoce (por
+ * ejemplo, un mensaje de Telegram recién llegado) no se toca ni se borra.
+ */
+async function ejecutarGuardado(antes: CRMData, ahora: CRMData): Promise<void> {
+  const supabase = obtenerSupabase()
+  if (!supabase) throw new Error('Supabase no está configurado.')
+
+  const previas = aFilas(antes)
+  const nuevas = aFilas(ahora)
+  const conversacionesVigentes = new Set(nuevas.conversaciones.map((f) => f.id))
+
+  // 1) Borrados: solo lo que el usuario quitó (hijas primero).
+  for (const tabla of ['mensajes', 'oportunidades', 'conversaciones', 'contactos'] as const) {
+    const vigentes = new Set(nuevas[tabla].map((f) => f.id))
+    const aBorrar = previas[tabla]
+      .filter((f) => !vigentes.has(f.id))
+      // Un mensaje enviado o recibido nunca se borra solo: únicamente borradores
+      // o los de una conversación eliminada.
+      .filter(
+        (f) =>
+          tabla !== 'mensajes' ||
+          f.es_borrador === true ||
+          !conversacionesVigentes.has(f.conversacion_id as string),
+      )
+      .map((f) => f.id)
+    if (aBorrar.length > 0) {
+      const { error } = await supabase.from(tabla).delete().in('id', aBorrar)
+      if (error) throw errorDeSupabase(`No se pudo borrar en ${tabla}`, error.message)
+    }
+  }
+
+  // 2) Upserts de filas nuevas o modificadas: padres primero.
+  for (const tabla of ['contactos', 'conversaciones', 'mensajes', 'oportunidades'] as const) {
+    const anteriores = new Map(previas[tabla].map((f) => [f.id, JSON.stringify(f)]))
+    const filas = nuevas[tabla].filter((f) => anteriores.get(f.id) !== JSON.stringify(f))
     if (filas.length === 0) continue
-    const { error } = await supabase.from(nombre).upsert(filas)
-    if (error) throw errorDeSupabase(`No se pudo guardar en ${nombre}`, error.message)
+    const { error } = await supabase.from(tabla).upsert(filas)
+    if (error) throw errorDeSupabase(`No se pudo guardar en ${tabla}`, error.message)
   }
 }
 
 // Cola simple: los guardados nunca se solapan (evita condiciones de carrera).
 let cola: Promise<void> = Promise.resolve()
+// Lo último que se sabe que coincide con la base de datos.
+let base: CRMData = { contactos: [], conversaciones: [], oportunidades: [] }
+
+/** Indica que estos datos vienen de la base: no hay nada que guardar. */
+export function marcarSincronizado(datos: CRMData): void {
+  base = datos
+}
 
 export function guardarEnSupabase(datos: CRMData): Promise<void> {
-  cola = cola.then(
-    () => ejecutarGuardado(datos),
-    () => ejecutarGuardado(datos),
-  )
+  const antes = base
+  base = datos
+  const tarea = () =>
+    ejecutarGuardado(antes, datos).catch((e: unknown) => {
+      // Si falla, el siguiente guardado vuelve a intentarlo.
+      if (base === datos) base = antes
+      throw e
+    })
+  cola = cola.then(tarea, tarea)
   return cola
 }
 

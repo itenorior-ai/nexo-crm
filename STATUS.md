@@ -46,7 +46,7 @@ evaluarán en una fase posterior si el crecimiento lo justifica. La evolución
 | Modo oscuro + paleta 2.0 + búsqueda global | 1 ✅ hecho |
 | Telegram real bidireccional (token del usuario) | 2 ✅ recepción real verificada (@vtm_clase_bot, 2026-12-27) |
 | Aislamiento por workspace + RLS por organización | 2 ✅ hecho (workspace demo único + políticas por membresía) |
-| OpenRouter como proveedor IA + agentes (AI Agent Studio) | 3 ✅ (pendiente solo la clave `OPENROUTER_API_KEY` del usuario) |
+| OpenRouter como proveedor IA + agentes (AI Agent Studio) | 3 ✅ clave configurada en Supabase Secrets y probada |
 | Human-in-the-loop (modos Humano/Copiloto/Autónomo duros en servidor) | 2 ✅ base en servidor (agentes IA completos en Fase 3) |
 | Copiloto con tools + referencias | 3 ✅ v2 (referencias a registros + selector de agente) |
 | Workflows n8n JSON (3 flujos) + Automation Center | 4 |
@@ -75,10 +75,19 @@ evaluarán en una fase posterior si el crecimiento lo justifica. La evolución
       registro de ejecuciones en `agente_runs`), clasificación automática validada
       en el webhook de Telegram, y envío real desde la bandeja (`enviar-respuesta`
       con JWT) comprobado contra Telegram real. → *completada 2026-12-27*
-      Nota: para respuestas con IA real falta `OPENROUTER_API_KEY` (o Anthropic/
-      OpenAI) como secreto en Supabase.
-- [ ] **Fase 4 — Automatización y ventas:** n8n, API v2, pipeline completo.
-- [ ] **Fase 5 — Plataforma avanzada:** RAG, WhatsApp, canales extra, MCP remoto.
+      IA real activa con OpenRouter (`openai/gpt-4o-mini`).
+- [ ] **Fase 4 — Automatización y ventas:** desplegado y API probada;
+      **pendiente revisar la interfaz con sesión y ejecutar los flujos en n8n**. Incluye API de tareas y
+      `/clasificar`, 3 flujos n8n (`automatizaciones/`, sin ejecutar en n8n),
+      pantalla Automatización, reportes con exportación CSV, 2 herramientas MCP,
+      7 etapas también en el servidor y el chatbot exige sesión o `x-api-key`
+      (antes respondía con datos del CRM usando solo la clave pública).
+
+## Telegram (mejoras 2026-12-27)
+- El navegador ya solo guarda lo que cambia: no borra mensajes recién llegados.
+- La bandeja se refresca además cada 10 s por si el canal en vivo se corta.
+- Updates repetidos ignorados; fotos y audios quedan anotados.
+- Los borradores del modo Copiloto se revisan y envían desde la bandeja.
 
 ## Reglas de honestidad operativa
 - Nada se marca "conectado" sin comprobación real (estados de canal).

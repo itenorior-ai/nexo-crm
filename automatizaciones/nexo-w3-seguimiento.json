@@ -1,0 +1,161 @@
+{
+  "name": "Nexo W3 · Seguimiento comercial",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "cada-dia-9am",
+      "name": "Cada dia 9am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://cozberbaojutbblnbjgc.supabase.co/functions/v1/crm-api/oportunidades",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "oportunidades",
+      "name": "Oportunidades",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REEMPLAZAR_POR_CREDENCIAL",
+          "name": "Nexo CRM API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://cozberbaojutbblnbjgc.supabase.co/functions/v1/crm-api/tareas?completada=false",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "tareas-pendientes",
+      "name": "Tareas pendientes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REEMPLAZAR_POR_CREDENCIAL",
+          "name": "Nexo CRM API"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Una tarea por cada oportunidad abierta que no tenga ya un seguimiento pendiente.\nconst pendientes = new Set($('Tareas pendientes').all().map((i) => i.json.oportunidad_id));\nreturn $('Oportunidades').all()\n  .map((i) => i.json)\n  .filter((o) => o.etapa !== 'Ganado' && o.etapa !== 'Perdido' && !pendientes.has(o.id))\n  .map((o) => ({ json: {\n    titulo: 'Seguimiento: ' + o.nombre,\n    descripcion: 'Oportunidad en etapa ' + o.etapa + ' por $' + o.valor + ' MXN',\n    oportunidadId: o.id,\n    contactoId: o.contacto_id,\n    prioridad: Number(o.valor) >= 50000 ? 'Alta' : 'Media',\n    vencimiento: $today.toFormat('yyyy-MM-dd'),\n  } }));"
+      },
+      "id": "preparar-tareas",
+      "name": "Preparar tareas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://cozberbaojutbblnbjgc.supabase.co/functions/v1/crm-api/tareas",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "crear-tarea",
+      "name": "Crear tarea",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REEMPLAZAR_POR_CREDENCIAL",
+          "name": "Nexo CRM API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Cada dia 9am": {
+      "main": [
+        [
+          {
+            "node": "Oportunidades",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Oportunidades": {
+      "main": [
+        [
+          {
+            "node": "Tareas pendientes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tareas pendientes": {
+      "main": [
+        [
+          {
+            "node": "Preparar tareas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar tareas": {
+      "main": [
+        [
+          {
+            "node": "Crear tarea",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "pinData": {}
+}

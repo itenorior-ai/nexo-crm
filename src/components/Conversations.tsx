@@ -99,6 +99,10 @@ export default function Conversations({
     : null
   const modoControlActual: ModoControl = seleccionada?.modoControl ?? 'humano'
 
+  // Fija el chat abierto: si llega un mensaje y cambia el orden de la lista,
+  // la respuesta no debe irse a otra persona.
+  if (seleccionada && seleccionada.id !== seleccionadaId) setSeleccionadaId(seleccionada.id)
+
   async function enviarRespuesta(e: FormEvent) {
     e.preventDefault()
     if (!seleccionada || enviandoRespuesta) return
@@ -467,6 +471,21 @@ export default function Conversations({
                       )}
                       <p>{mensaje.contenido}</p>
                       <small>{formatearFecha(mensaje.fecha)}</small>
+                      {mensaje.esBorrador && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-small"
+                          onClick={() => {
+                            setRespuesta(mensaje.contenido)
+                            onActualizar({
+                              ...seleccionada,
+                              mensajes: seleccionada.mensajes.filter((m) => m.id !== mensaje.id),
+                            })
+                          }}
+                        >
+                          Revisar y enviar
+                        </button>
+                      )}
                     </div>
                   ))
                 )}
@@ -579,13 +598,17 @@ export default function Conversations({
                     {mensajeEnvio}
                   </p>
                 )}
-                <p>Respuesta simulada: no se envía a ninguna plataforma externa.</p>
+                <p>
+                  {seleccionada.canal === 'Telegram'
+                    ? 'Se enviará al cliente por Telegram.'
+                    : 'Se guarda en el CRM; este canal aún no tiene envío real conectado.'}
+                </p>
                 <button
                   type="submit"
                   className="btn btn-primary"
                   disabled={enviandoRespuesta}
                 >
-                  {enviandoRespuesta ? 'Enviando…' : 'Enviar respuesta simulada'}
+                  {enviandoRespuesta ? 'Enviando…' : 'Enviar respuesta'}
                 </button>
               </form>
             </>

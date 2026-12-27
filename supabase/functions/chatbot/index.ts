@@ -75,6 +75,7 @@ interface ContextoCrm {
     conversacionesPendientes: number
     conversacionesResueltas: number
     oportunidadesActivas: number
+    porEtapa: Record<string, number>
     valorOportunidadesActivas: number
   }
 }
@@ -172,9 +173,12 @@ async function recuperarContexto(
       supabase.from('conversaciones').select('id', { count: 'exact', head: true }).eq('estado', 'Abierta'),
       supabase.from('conversaciones').select('id', { count: 'exact', head: true }).eq('estado', 'Pendiente'),
       supabase.from('conversaciones').select('id', { count: 'exact', head: true }).eq('estado', 'Resuelta'),
-      supabase.from('oportunidades').select('valor, etapa').not('etapa', 'in', '("Ganado","Perdido")'),
+      supabase.from('oportunidades').select('valor, etapa'),
     ])
-  const filasActivas = (activasRes.data ?? []) as JsonRecord[]
+  const filas = (activasRes.data ?? []) as JsonRecord[]
+  const filasActivas = filas.filter((f) => f.etapa !== 'Ganado' && f.etapa !== 'Perdido')
+  const porEtapa: Record<string, number> = {}
+  for (const f of filas) porEtapa[String(f.etapa)] = (porEtapa[String(f.etapa)] ?? 0) + 1
 
   return {
     contactos,
@@ -189,6 +193,7 @@ async function recuperarContexto(
       conversacionesPendientes: countPendientes.count ?? 0,
       conversacionesResueltas: countResueltas.count ?? 0,
       oportunidadesActivas: filasActivas.length,
+      porEtapa,
       valorOportunidadesActivas: filasActivas.reduce(
         (suma, f) => suma + Number(f.valor ?? 0),
         0,
@@ -206,6 +211,11 @@ function construirContexto(ctx: ContextoCrm): string {
       `resueltas=${ctx.totales.conversacionesResueltas}, ` +
       `oportunidades activas=${ctx.totales.oportunidadesActivas} ` +
       `(valor $${ctx.totales.valorOportunidadesActivas} MXN)`,
+  )
+  lineas.push(
+    `OPORTUNIDADES POR ETAPA (todas; una etapa que no aparece tiene 0): ${
+      Object.entries(ctx.totales.porEtapa).map(([etapa, n]) => `${etapa}=${n}`).join(', ') || 'ninguna'
+    }`,
   )
   lineas.push('')
 
@@ -324,10 +334,31 @@ function responderLocal(ctx: ContextoCrm, mensaje: string): string {
   return lineas.join('\n')
 }
 
+async function estaAutorizado(req: Request): Promise<boolean> {
+  const apiKey = Deno.env.get('CRM_API_KEY')
+  if (apiKey && req.headers.get('x-api-key') === apiKey) return true
+
+  const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer /i, '')
+  if (!token) return false
+  const admin = crearClienteAdmin()
+  const { data, error } = await admin.auth.getUser(token)
+  if (error || !data.user) return false
+  const { data: miembro } = await admin
+    .from('workspace_miembros')
+    .select('usuario_id')
+    .eq('usuario_id', data.user.id)
+    .limit(1)
+  return Boolean(miembro?.length)
+}
+
 Deno.serve(async (req: Request) => {
   const cors = manejarCors(req)
   if (cors) return cors
   if (req.method !== 'POST') return respuestaJson({ error: 'Método no permitido' }, 405)
+
+  // El chatbot lee con service_role: solo responde a un miembro con sesión
+  // o a una integración con la clave de la API (la anon key es pública).
+  if (!(await estaAutorizado(req))) return respuestaJson({ error: 'No autorizado' }, 401)
 
   const body = await leerJson(req)
   const mensaje = textoSeguro(body?.mensaje)

@@ -12,12 +12,15 @@ import Integrations from './components/Integrations'
 import type { ConfiguracionCanal } from './components/Integrations'
 import Chatbot from './components/Chatbot'
 import AgentStudio from './components/AgentStudio'
+import AutomationCenter from './components/AutomationCenter'
+import Reports from './components/Reports'
 import {
   cargarConfiguraciones,
   cargarDesdeSupabase,
   guardarConfiguracion,
   guardarEnSupabase,
   haySupabaseConfigurado,
+  marcarSincronizado,
   obtenerSupabase,
 } from './services/supabase'
 import { crearDatosIniciales } from './data/seed'
@@ -33,6 +36,7 @@ type Seccion =
   | 'integraciones'
   | 'chatbot'
   | 'agentes'
+  | 'automatizacion'
 type OrigenDatos = 'supabase' | 'local'
 
 const TITULOS: Record<Seccion, string> = {
@@ -45,6 +49,7 @@ const TITULOS: Record<Seccion, string> = {
   integraciones: 'Integraciones',
   chatbot: 'Chatbot IA',
   agentes: 'Agentes de IA',
+  automatizacion: 'Automatización',
 }
 
 /** Comparación estable (por id) para evitar bucles Realtime <-> guardado. */
@@ -131,6 +136,7 @@ export default function App() {
           const remoto = await cargarDesdeSupabase()
           if (cancelado) return
           if (remoto) {
+            marcarSincronizado(remoto)
             setDatos(remoto)
             setOrigen('supabase')
             setAvisoConexion(null)
@@ -161,6 +167,7 @@ export default function App() {
             // Workspace vacío: primer uso (siembra) o usuario sin datos propios.
             const semilla = crearDatosIniciales()
             try {
+              marcarSincronizado(VACIO)
               await guardarEnSupabase(semilla)
               if (cancelado) return
               setDatos(semilla)
@@ -243,6 +250,7 @@ export default function App() {
         void cargarDesdeSupabase()
           .then((remoto) => {
             if (!cancelado && remoto && !mismoContenido(datosRef.current, remoto)) {
+              marcarSincronizado(remoto)
               setDatos(remoto)
             }
           })
@@ -258,8 +266,17 @@ export default function App() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'oportunidades' }, recargar)
       .subscribe()
 
+    // Respaldo por si el canal en vivo se corta (pestaña dormida, red móvil).
+    const siVisible = () => {
+      if (document.visibilityState === 'visible') recargar()
+    }
+    const intervalo = window.setInterval(siVisible, 10000)
+    document.addEventListener('visibilitychange', siVisible)
+
     return () => {
       cancelado = true
+      window.clearInterval(intervalo)
+      document.removeEventListener('visibilitychange', siVisible)
       window.clearTimeout(temporizador)
       void supabase.removeChannel(canal)
     }
@@ -356,6 +373,7 @@ export default function App() {
     { id: 'integraciones', etiqueta: 'Integraciones' },
     { id: 'chatbot', etiqueta: 'Chatbot IA' },
     { id: 'agentes', etiqueta: 'Agentes IA' },
+    { id: 'automatizacion', etiqueta: 'Automatización' },
   ]
 
   const busqueda = consultaGlobal.trim().toLowerCase()
@@ -427,7 +445,7 @@ export default function App() {
         )}
         <p className="sidebar-demo">
           {origen === 'supabase'
-            ? 'Datos guardados en Supabase (demo, sin autenticación). Las conversaciones son simuladas.'
+            ? 'Datos guardados en Supabase, visibles solo para miembros del espacio de trabajo.'
             : 'Modo demostración local · Los datos se guardan solo en este navegador.'}
         </p>
       </aside>
@@ -496,7 +514,12 @@ export default function App() {
         )}
 
         <main className="content">
-          {seccion === 'panel' && <Dashboard datos={datos} />}
+          {seccion === 'panel' && (
+            <>
+              <Dashboard datos={datos} />
+              <Reports datos={datos} />
+            </>
+          )}
           {seccion === 'contactos' && (
             <Contacts
               datos={datos}
@@ -535,6 +558,7 @@ export default function App() {
           )}
           {seccion === 'chatbot' && <Chatbot datos={datos} agentes={agentesCopiloto} />}
           {seccion === 'agentes' && <AgentStudio />}
+          {seccion === 'automatizacion' && <AutomationCenter />}
         </main>
       </div>
     </div>

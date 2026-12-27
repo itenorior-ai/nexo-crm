@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { obtenerSupabase } from '../services/supabase'
 import type { CRMData } from '../types'
 import './Chatbot.css'
 
@@ -391,12 +392,15 @@ export default function Chatbot({ datos, agentes }: { datos: CRMData; agentes?: 
 
     if (supabaseUrl && anonKey) {
       try {
+        // La función exige una sesión válida: se envía el token del usuario.
+        const sesion = await obtenerSupabase()?.auth.getSession()
+        const token = sesion?.data.session?.access_token ?? anonKey
         const res = await fetch(`${supabaseUrl}/functions/v1/chatbot`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             apikey: anonKey,
-            Authorization: `Bearer ${anonKey}`,
+            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify(agenteId ? { mensaje: texto, agenteId } : { mensaje: texto }),
         })

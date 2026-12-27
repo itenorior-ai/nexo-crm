@@ -4,6 +4,9 @@
 //   PATCH  /contactos/:id | DELETE /contactos/:id
 //   GET    /conversaciones | GET /conversaciones/:id | POST /conversaciones/mensaje
 //   GET    /oportunidades | POST /oportunidades | PATCH /oportunidades/:id
+//   PATCH  /conversaciones/:id | POST /conversaciones/:id/aprobar-borrador
+//   GET    /tareas | POST /tareas | PATCH /tareas/:id
+//   POST   /clasificar
 //   GET    /resumen
 // Secretos leídos: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (plataforma), CRM_API_KEY.
 import {
@@ -17,6 +20,7 @@ import {
   respuestaJson,
   textoSeguro,
 } from '../_shared/crm.ts'
+import { CATEGORIAS_IA, clasificarMensaje, ejecutarIA } from '../_shared/ia.ts'
 import type { JsonRecord } from '../_shared/crm.ts'
 import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 
@@ -212,6 +216,56 @@ async function resumen(supabase: SupabaseClient): Promise<Response> {
   )
 }
 
+const PRIORIDADES = ['Baja', 'Media', 'Alta']
+
+/** Clasifica con IA si hay clave; si no (o responde algo inválido), por palabras clave. */
+async function clasificar(texto: string) {
+  const ia = await ejecutarIA({
+    system: `Clasifica el mensaje en UNA de estas categorías: ${CATEGORIAS_IA.join(', ')}. Responde SOLO JSON {"categoria":"..."}.`,
+    mensaje: texto,
+    agenteNombre: 'Clasificador',
+  })
+  if (ia) {
+    try {
+      const categoria = JSON.parse(ia.texto.match(/\{[\s\S]*\}/)?.[0] ?? '{}').categoria
+      if (CATEGORIAS_IA.includes(categoria)) {
+        return { categoria, fuente: 'ia', proveedor: ia.proveedor, modelo: ia.modelo }
+      }
+    } catch {
+      // Respuesta no parseable: cae al clasificador local.
+    }
+  }
+  return { categoria: clasificarMensaje(texto), fuente: 'local' }
+}
+
+/** Valida los campos de una tarea. Devuelve la fila parcial o un texto de error. */
+function filaTareaDesdeBody(body: JsonRecord): JsonRecord | string {
+  const fila: JsonRecord = {}
+  if (body.titulo !== undefined) {
+    fila.titulo = textoSeguro(body.titulo)
+    if (!fila.titulo) return 'titulo no puede estar vacío'
+  }
+  if (body.descripcion !== undefined) fila.descripcion = textoSeguro(body.descripcion)
+  const empresa = body.empresaNombre ?? body.empresa_nombre
+  if (empresa !== undefined) fila.empresa_nombre = textoSeguro(empresa)
+  if (body.prioridad !== undefined) {
+    if (!PRIORIDADES.includes(body.prioridad)) return "prioridad debe ser 'Baja', 'Media' o 'Alta'"
+    fila.prioridad = body.prioridad
+  }
+  if (body.vencimiento !== undefined) {
+    const fecha = textoSeguro(body.vencimiento)
+    if (fecha && (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || Number.isNaN(Date.parse(fecha)))) {
+      return 'vencimiento debe tener formato YYYY-MM-DD'
+    }
+    fila.vencimiento = fecha || null
+  }
+  if (body.completada !== undefined) {
+    if (typeof body.completada !== 'boolean') return 'completada debe ser true o false'
+    fila.completada = body.completada
+  }
+  return fila
+}
+
 Deno.serve(async (req: Request) => {
   const cors = manejarCors(req)
   if (cors) return cors
@@ -244,6 +298,12 @@ Deno.serve(async (req: Request) => {
             'GET /oportunidades',
             'POST /oportunidades',
             'PATCH /oportunidades/:id',
+            'PATCH /conversaciones/:id',
+            'POST /conversaciones/:id/aprobar-borrador',
+            'GET /tareas',
+            'POST /tareas',
+            'PATCH /tareas/:id',
+            'POST /clasificar',
             'GET /resumen',
           ],
         },
@@ -252,6 +312,82 @@ Deno.serve(async (req: Request) => {
     }
 
     const [recurso, param] = segmentos
+
+    // ---------- CLASIFICAR ----------
+    if (recurso === 'clasificar' && segmentos.length === 1) {
+      if (metodo !== 'POST') return errorJson('Método no permitido', 405)
+      const body = await leerJson(req)
+      const texto = textoSeguro(body?.texto)
+      if (!texto) return errorJson('texto es obligatorio', 400)
+      return respuestaJson(await clasificar(texto), 200)
+    }
+
+    // ---------- TAREAS ----------
+    if (recurso === 'tareas' && segmentos.length === 1) {
+      if (metodo === 'GET') {
+        let consulta = supabase
+          .from('tareas')
+          .select('*')
+          .order('vencimiento', { ascending: true, nullsFirst: false })
+          .order('creada_en', { ascending: false })
+        const completada = new URL(req.url).searchParams.get('completada')
+        if (completada === 'true' || completada === 'false') {
+          consulta = consulta.eq('completada', completada === 'true')
+        }
+        const { data, error } = await consulta
+        if (error) return errorDeSupabase(error)
+        return respuestaJson(data ?? [], 200)
+      }
+      if (metodo === 'POST') {
+        const body = await leerJson(req)
+        if (!body) return errorJson('JSON inválido', 400)
+        if (!textoSeguro(body.titulo)) return errorJson('titulo es obligatorio', 400)
+        const fila = filaTareaDesdeBody(body)
+        if (typeof fila === 'string') return errorJson(fila, 400)
+
+        const contactoId = textoSeguro(body.contactoId) || textoSeguro(body.contacto_id)
+        if (contactoId) {
+          if (!(await verificarContactoExiste(supabase, contactoId))) {
+            return errorJson('El contacto indicado no existe', 404)
+          }
+          fila.contacto_id = contactoId
+        }
+        const oportunidadId = textoSeguro(body.oportunidadId) || textoSeguro(body.oportunidad_id)
+        if (oportunidadId) {
+          const { data: op, error: errorOp } = await supabase
+            .from('oportunidades')
+            .select('id')
+            .eq('id', oportunidadId)
+            .maybeSingle()
+          if (errorOp) return errorDeSupabase(errorOp)
+          if (!op) return errorJson('La oportunidad indicada no existe', 404)
+          fila.oportunidad_id = oportunidadId
+        }
+
+        const { data, error } = await supabase.from('tareas').insert(fila).select('*').single()
+        if (error) return errorDeSupabase(error, 400)
+        return respuestaJson(data, 201)
+      }
+      return errorJson('Método no permitido', 405)
+    }
+
+    if (recurso === 'tareas' && segmentos.length === 2) {
+      if (metodo !== 'PATCH') return errorJson('Método no permitido', 405)
+      const body = await leerJson(req)
+      if (!body) return errorJson('JSON inválido', 400)
+      const fila = filaTareaDesdeBody(body)
+      if (typeof fila === 'string') return errorJson(fila, 400)
+      if (Object.keys(fila).length === 0) return errorJson('Sin campos válidos para actualizar', 400)
+      const { data, error } = await supabase
+        .from('tareas')
+        .update(fila)
+        .eq('id', param)
+        .select('*')
+        .maybeSingle()
+      if (error) return errorDeSupabase(error, 400)
+      if (!data) return errorJson('Tarea no encontrada', 404)
+      return respuestaJson(data, 200)
+    }
 
     // ---------- CONTACTOS ----------
     if (recurso === 'contactos' && segmentos.length === 1) {
@@ -368,6 +504,7 @@ Deno.serve(async (req: Request) => {
         canal,
         texto,
         autor: autorRaw,
+        esBorrador: body.esBorrador === true,
       })
       const mensajeInsertado = Array.isArray(conversacion.mensajes)
         ? conversacion.mensajes[0]
@@ -377,7 +514,8 @@ Deno.serve(async (req: Request) => {
       // Entrega al canal: si es respuesta del agente por Telegram, se envía
       // con el bot (el token solo existe en el servidor).
       let enviadoTelegram = false
-      if (autorRaw === 'agente' && canal === 'Telegram') {
+      // Un borrador nunca sale al cliente hasta que una persona lo apruebe.
+      if (autorRaw === 'agente' && body.esBorrador !== true && canal === 'Telegram') {
         const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN')
         const chatId = (contacto.canal_ids as Record<string, string> | undefined)?.['Telegram']
         if (botToken && chatId) {
@@ -401,25 +539,41 @@ Deno.serve(async (req: Request) => {
           conversacion: conversacionSinMensajes,
           mensaje: mensajeInsertado,
           enviadoTelegram,
+          esBorrador: body.esBorrador === true,
         },
         201,
       )
     }
 
-    // PATCH /conversaciones/:id — control humano (HITL): {modoControl, motivoEscalamiento?}
+    // PATCH /conversaciones/:id — {modoControl?, motivoEscalamiento?, categoria?, asignadoA?}
     if (recurso === 'conversaciones' && segmentos.length === 2 && metodo === 'PATCH') {
       const body = await leerJson(req)
       if (!body) return errorJson('JSON inválido', 400)
       const modo = textoSeguro(body.modoControl) || textoSeguro(body.modo_control)
-      if (modo !== 'humano' && modo !== 'copiloto' && modo !== 'autonomo') {
-        return errorJson("modoControl debe ser 'humano', 'copiloto' o 'autonomo'", 400)
+      const categoria = textoSeguro(body.categoria)
+      const asignado = body.asignadoA ?? body.asignado_a
+      const cambios: Record<string, unknown> = {}
+      if (modo) {
+        if (modo !== 'humano' && modo !== 'copiloto' && modo !== 'autonomo') {
+          return errorJson("modoControl debe ser 'humano', 'copiloto' o 'autonomo'", 400)
+        }
+        cambios.modo_control = modo
+        const motivo = textoSeguro(body.motivoEscalamiento) || textoSeguro(body.motivo_escalamiento)
+        if (motivo) cambios.motivo_escalamiento = motivo
+        if (modo === 'humano') {
+          cambios.escalada_en = new Date().toISOString()
+          if (!motivo) cambios.motivo_escalamiento = 'Control humano tomado vía API'
+        }
       }
-      const motivo = textoSeguro(body.motivoEscalamiento) || textoSeguro(body.motivo_escalamiento)
-      const cambios: Record<string, unknown> = { modo_control: modo }
-      if (motivo) cambios.motivo_escalamiento = motivo
-      if (modo === 'humano') {
-        cambios.escalada_en = new Date().toISOString()
-        if (!motivo) cambios.motivo_escalamiento = 'Control humano tomado vía API'
+      if (categoria) {
+        if (!CATEGORIAS_IA.includes(categoria)) {
+          return errorJson(`categoria debe ser una de: ${CATEGORIAS_IA.join(', ')}`, 400)
+        }
+        cambios.categoria = categoria
+      }
+      if (asignado !== undefined) cambios.asignado_a = textoSeguro(asignado)
+      if (Object.keys(cambios).length === 0) {
+        return errorJson('Sin campos válidos para actualizar', 400)
       }
       const { data, error } = await supabase
         .from('conversaciones')

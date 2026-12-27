@@ -1,0 +1,249 @@
+{
+  "name": "Nexo W1 · Clasificador de clientes",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nexo-clasificar",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "nexo-clasificar",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REEMPLAZAR_POR_CREDENCIAL",
+          "name": "Secreto del CRM"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "Es mensaje de cliente-0",
+              "leftValue": "={{ $json.body.tabla }}",
+              "rightValue": "mensajes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "Es mensaje de cliente-1",
+              "leftValue": "={{ $json.body.registro.autor }}",
+              "rightValue": "contacto",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "es-mensaje-de-cliente",
+      "name": "Es mensaje de cliente",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://cozberbaojutbblnbjgc.supabase.co/functions/v1/crm-api/clasificar",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ texto: $json.body.registro.contenido }) }}"
+      },
+      "id": "clasificar",
+      "name": "Clasificar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REEMPLAZAR_POR_CREDENCIAL",
+          "name": "Nexo CRM API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://cozberbaojutbblnbjgc.supabase.co/functions/v1/crm-api/conversaciones/{{ $('Webhook').item.json.body.registro.conversacion_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ categoria: $json.categoria }) }}"
+      },
+      "id": "guardar-categoria",
+      "name": "Guardar categoria",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REEMPLAZAR_POR_CREDENCIAL",
+          "name": "Nexo CRM API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "or",
+          "conditions": [
+            {
+              "id": "Requiere humano-0",
+              "leftValue": "={{ $json.categoria }}",
+              "rightValue": "Quejas",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "Requiere humano-1",
+              "leftValue": "={{ $json.categoria }}",
+              "rightValue": "Urgencias",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "requiere-humano",
+      "name": "Requiere humano",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://cozberbaojutbblnbjgc.supabase.co/functions/v1/crm-api/conversaciones/{{ $json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ modoControl: 'humano', motivoEscalamiento: 'Clasificación W1: ' + $json.categoria }) }}"
+      },
+      "id": "escalar-a-humano",
+      "name": "Escalar a humano",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REEMPLAZAR_POR_CREDENCIAL",
+          "name": "Nexo CRM API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Es mensaje de cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Es mensaje de cliente": {
+      "main": [
+        [
+          {
+            "node": "Clasificar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificar": {
+      "main": [
+        [
+          {
+            "node": "Guardar categoria",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar categoria": {
+      "main": [
+        [
+          {
+            "node": "Requiere humano",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Requiere humano": {
+      "main": [
+        [
+          {
+            "node": "Escalar a humano",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "pinData": {}
+}

@@ -40,7 +40,27 @@ Deno.serve(async (req: Request) => {
   const mensajeTelegram = body.message ?? {}
   const chat = mensajeTelegram.chat ?? {}
   const chatId = chat.id !== undefined && chat.id !== null ? String(chat.id) : ''
-  const texto = textoSeguro(mensajeTelegram.text)
+  // Fotos, audios, etc. se anotan para que el mensaje no desaparezca.
+  const adjunto = (
+    [['photo', 'Foto'], ['voice', 'Nota de voz'], ['audio', 'Audio'], ['video', 'Video'],
+     ['document', 'Documento'], ['sticker', 'Sticker'], ['location', 'Ubicación'], ['contact', 'Contacto']] as const
+  ).find(([clave]) => mensajeTelegram[clave])
+  const texto =
+    textoSeguro(mensajeTelegram.text) ||
+    (adjunto
+      ? `[${adjunto[1]} recibido en Telegram] ${textoSeguro(mensajeTelegram.caption)}`.trim()
+      : '')
+
+  // Telegram reintenta si no recibe respuesta a tiempo: no procesar dos veces.
+  if (body.update_id !== undefined) {
+    const { data: repetido } = await supabase
+      .from('webhook_eventos')
+      .select('id')
+      .eq('canal', 'Telegram')
+      .eq('payload->>update_id', String(body.update_id))
+      .limit(1)
+    if (repetido?.length) return respuestaJson({ ok: true, repetido: true }, 200)
+  }
 
   await registrarEvento(
     supabase,
@@ -119,6 +139,10 @@ Deno.serve(async (req: Request) => {
         es_borrador: esBorrador,
       })
       if (errorBorrador) console.error('No se pudo guardar la respuesta IA:', errorBorrador.message)
+      await supabase
+        .from('conversaciones')
+        .update({ fecha_ultimo_mensaje: new Date().toISOString() })
+        .eq('id', conversacion.id)
 
       if (esBorrador) {
         respuestaAutomatica = 'borrador'
