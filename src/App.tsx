@@ -119,6 +119,9 @@ export default function App() {
     let cancelado = false
 
     async function iniciar() {
+      // Con Supabase configurado NO se lee la BD hasta tener sesión:
+      // las políticas RLS por workspace lo exigen.
+      if (haySupabaseConfigurado() && !usuario) return
       if (haySupabaseConfigurado()) {
         try {
           const remoto = await cargarDesdeSupabase()
@@ -126,17 +129,27 @@ export default function App() {
           if (remoto) {
             setDatos(remoto)
             setOrigen('supabase')
+            setAvisoConexion(null)
             try {
               setConfiguraciones(await cargarConfiguraciones())
             } catch {
               setConfiguraciones({})
             }
           } else {
-            // Base vacía (primer uso): se siembran los datos ficticios en la nube.
+            // Workspace vacío: primer uso (siembra) o usuario sin datos propios.
             const semilla = crearDatosIniciales()
-            await guardarEnSupabase(semilla)
-            if (cancelado) return
-            setDatos(semilla)
+            try {
+              await guardarEnSupabase(semilla)
+              if (cancelado) return
+              setDatos(semilla)
+              setAvisoConexion(null)
+            } catch {
+              if (cancelado) return
+              setDatos(VACIO)
+              setAvisoConexion(
+                'Tu espacio de trabajo está vacío. Los datos de otros espacios no son visibles para tu cuenta (aislamiento por workspace).',
+              )
+            }
             setOrigen('supabase')
           }
         } catch (e) {
@@ -168,7 +181,8 @@ export default function App() {
     return () => {
       cancelado = true
     }
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usuario?.id])
 
   // Cada cambio se guarda donde corresponda: Supabase o localStorage.
   useEffect(() => {

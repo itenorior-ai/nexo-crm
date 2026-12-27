@@ -1,6 +1,13 @@
 import { createClient } from '@supabase/supabase-js'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Contact, Conversation, CRMData, Message, Opportunity } from '../types'
+import type {
+  Contact,
+  Conversation,
+  CRMData,
+  Message,
+  ModoControl,
+  Opportunity,
+} from '../types'
 
 /**
  * Persistencia en Supabase (PostgreSQL en la nube).
@@ -37,13 +44,20 @@ interface ContactoRow extends Omit<Contact, 'canalOrigen' | 'fechaRegistro'> {
   canal_origen: Contact['canalOrigen']
   fecha_registro: string
 }
-interface ConversacionRow extends Omit<Conversation, 'contactoId' | 'mensajes' | 'fechaUltimoMensaje'> {
+interface ConversacionRow
+  extends Omit<
+    Conversation,
+    'contactoId' | 'mensajes' | 'fechaUltimoMensaje' | 'modoControl' | 'motivoEscalamiento'
+  > {
   contacto_id: string
   fecha_ultimo_mensaje: string
+  modo_control?: string
+  motivo_escalamiento?: string
 }
-interface MensajeRow extends Omit<Message, 'fecha'> {
+interface MensajeRow extends Omit<Message, 'fecha' | 'esBorrador'> {
   conversacion_id: string
   fecha: string
+  es_borrador?: boolean
 }
 interface OportunidadRow extends Omit<Opportunity, 'contactoId' | 'fechaCreacion'> {
   contacto_id: string
@@ -95,7 +109,13 @@ export async function cargarDesdeSupabase(): Promise<CRMData | null> {
   const mensajesPorConversacion = new Map<string, Message[]>()
   for (const fila of mensajesRows) {
     const lista = mensajesPorConversacion.get(fila.conversacion_id) ?? []
-    lista.push({ id: fila.id, autor: fila.autor, contenido: fila.contenido, fecha: fila.fecha })
+    lista.push({
+      id: fila.id,
+      autor: fila.autor,
+      contenido: fila.contenido,
+      fecha: fila.fecha,
+      esBorrador: Boolean(fila.es_borrador),
+    })
     mensajesPorConversacion.set(fila.conversacion_id, lista)
   }
 
@@ -120,6 +140,11 @@ export async function cargarDesdeSupabase(): Promise<CRMData | null> {
       prioridad: f.prioridad,
       estado: f.estado,
       etiquetas: comoEtiquetas(f.etiquetas),
+      modoControl:
+        f.modo_control === 'copiloto' || f.modo_control === 'autonomo'
+          ? (f.modo_control as ModoControl)
+          : 'humano',
+      motivoEscalamiento: f.motivo_escalamiento ?? '',
     })),
     oportunidades: oportunidadesRows.map((f) => ({
       id: f.id,
@@ -176,10 +201,13 @@ async function ejecutarGuardado(datos: CRMData): Promise<void> {
     id: c.id, contacto_id: c.contactoId, canal: c.canal,
     fecha_ultimo_mensaje: c.fechaUltimoMensaje, prioridad: c.prioridad,
     estado: c.estado, etiquetas: c.etiquetas,
+    modo_control: c.modoControl ?? 'humano',
+    motivo_escalamiento: c.motivoEscalamiento ?? '',
   }))
   const filasMensajes = datos.conversaciones.flatMap((c) =>
     c.mensajes.map((m) => ({
       id: m.id, conversacion_id: c.id, autor: m.autor, contenido: m.contenido, fecha: m.fecha,
+      es_borrador: m.esBorrador ?? false,
     })),
   )
   const filasOportunidades = datos.oportunidades.map((o) => ({

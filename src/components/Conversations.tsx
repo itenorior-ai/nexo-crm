@@ -1,17 +1,30 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { CANALES, ESTADOS_CONVERSACION, PRIORIDADES } from '../types'
+import { CANALES, ESTADOS_CONVERSACION, MODOS_CONTROL, PRIORIDADES } from '../types'
 import type {
   Canal,
   Conversation,
   CRMData,
   EstadoConversacion,
   Message,
+  ModoControl,
   Prioridad,
 } from '../types'
 import { generarId } from '../services/storage'
 
 type FiltroEstado = 'Todos' | EstadoConversacion
 type FiltroCanal = 'Todos' | Canal
+
+const ETIQUETAS_MODO_CONTROL: Record<ModoControl, string> = {
+  humano: 'Humano',
+  copiloto: 'Copiloto',
+  autonomo: 'Autónomo',
+}
+
+const AYUDAS_MODO_CONTROL: Record<ModoControl, string> = {
+  humano: 'La IA no responde automáticamente en esta conversación.',
+  copiloto: 'La IA guarda borradores; nada se envía sin aprobación.',
+  autonomo: 'La IA puede responder dentro de los límites configurados.',
+}
 
 function formatearFecha(fecha: string): string {
   const d = new Date(fecha)
@@ -81,6 +94,7 @@ export default function Conversations({
   const contactoSeleccionado = seleccionada
     ? (contactoPorId.get(seleccionada.contactoId) ?? null)
     : null
+  const modoControlActual: ModoControl = seleccionada?.modoControl ?? 'humano'
 
   function enviarRespuesta(e: FormEvent) {
     e.preventDefault()
@@ -137,6 +151,7 @@ export default function Conversations({
       prioridad: nuevaPrioridad,
       estado: 'Abierta',
       etiquetas,
+      modoControl: 'humano',
     }
     onNueva(conversacion)
     setSeleccionadaId(conversacion.id)
@@ -348,12 +363,20 @@ export default function Conversations({
                     <div
                       key={mensaje.id}
                       className={`conv-mensaje conv-mensaje-${mensaje.autor}`}
+                      style={
+                        mensaje.esBorrador
+                          ? { borderStyle: 'dashed', opacity: 0.85 }
+                          : undefined
+                      }
                     >
                       <span className="badge">
                         {mensaje.autor === 'agente'
                           ? 'Agente'
                           : (contactoSeleccionado?.nombre ?? 'Contacto')}
                       </span>
+                      {mensaje.esBorrador && (
+                        <span className="badge">Borrador IA · no enviado</span>
+                      )}
                       <p>{mensaje.contenido}</p>
                       <small>{formatearFecha(mensaje.fecha)}</small>
                     </div>
@@ -400,7 +423,54 @@ export default function Conversations({
                     ))}
                   </select>
                 </div>
+                <div className="field">
+                  <label htmlFor="conv-modo-control">Modo IA</label>
+                  <select
+                    id="conv-modo-control"
+                    value={modoControlActual}
+                    onChange={(e) => {
+                      const valor = e.target.value as ModoControl
+                      onActualizar({
+                        ...seleccionada,
+                        modoControl: valor,
+                        motivoEscalamiento:
+                          valor === 'humano'
+                            ? seleccionada.motivoEscalamiento || 'Control humano'
+                            : seleccionada.motivoEscalamiento ?? '',
+                      })
+                    }}
+                  >
+                    {MODOS_CONTROL.map((modo) => (
+                      <option key={modo} value={modo}>
+                        {ETIQUETAS_MODO_CONTROL[modo]}
+                      </option>
+                    ))}
+                  </select>
+                  <small>{AYUDAS_MODO_CONTROL[modoControlActual]}</small>
+                </div>
               </div>
+
+              {modoControlActual !== 'humano' && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() =>
+                    onActualizar({
+                      ...seleccionada,
+                      modoControl: 'humano',
+                      motivoEscalamiento:
+                        'Control humano tomado desde la bandeja',
+                    })
+                  }
+                >
+                  Tomar control humano
+                </button>
+              )}
+              {seleccionada.motivoEscalamiento?.trim() && (
+                <p>
+                  <small>Motivo: {seleccionada.motivoEscalamiento}</small>
+                </p>
+              )}
 
               <form onSubmit={enviarRespuesta}>
                 <div className="field">

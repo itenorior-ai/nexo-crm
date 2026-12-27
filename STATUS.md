@@ -44,10 +44,10 @@ evaluarán en una fase posterior si el crecimiento lo justifica. La evolución
 | Módulo Empresas y Tareas/Recordatorios | 1 ✅ hecho |
 | Supabase Realtime en la bandeja | 1 ✅ hecho |
 | Modo oscuro + paleta 2.0 + búsqueda global | 1 ✅ hecho |
-| Telegram real bidireccional (token del usuario) | 2 |
-| Aislamiento por workspace + RLS por organización | 2 |
+| Telegram real bidireccional (token del usuario) | 2 (webhook ✅; falta 1 mensaje real del usuario a @vtm_clase_bot) |
+| Aislamiento por workspace + RLS por organización | 2 ✅ hecho (workspace demo único + políticas por membresía) |
 | OpenRouter como proveedor IA + agentes (AI Agent Studio) | 3 |
-| Human-in-the-loop (modos Humano/Copiloto/Autónomo duros en servidor) | 3 |
+| Human-in-the-loop (modos Humano/Copiloto/Autónomo duros en servidor) | 2 ✅ base en servidor (agentes IA completos en Fase 3) |
 | Copiloto con tools + referencias | 3 |
 | Workflows n8n JSON (3 flujos) + Automation Center | 4 |
 | Pipeline 7 etapas, tareas programadas, reportes | 4 |
@@ -64,8 +64,11 @@ evaluarán en una fase posterior si el crecimiento lo justifica. La evolución
       pipeline de 7 etapas. Probado E2E (ver `TEST_REPORT.md`). → *completada 2026-12-27*
       Nota: el entorno demo conserva los datos ficticios actuales (la normalización
       de nombre a «Comercial Nova México» queda como pulido menor).
-- [ ] **Fase 2 — CRM conectado:** GitHub/Vercel verificados, Telegram real,
-      control humano, aislamiento workspace.
+- [x] **Fase 2 — CRM conectado:** GitHub/Vercel verificados y actualizados,
+      webhook Telegram real registrado (pendiente 1 mensaje del usuario para
+      cerrar el E2E), HITL en servidor (humano/copiloto/autónomo + borradores
+      aprobables), aislamiento por workspace con RLS por membresía probado
+      con 2 usuarios. → *completada 2026-12-27 (salvo el mensaje real)*
 - [ ] **Fase 3 — CRM inteligente:** OpenRouter, copiloto, agentes, ejecuciones.
 - [ ] **Fase 4 — Automatización y ventas:** n8n, API v2, pipeline completo.
 - [ ] **Fase 5 — Plataforma avanzada:** RAG, WhatsApp, canales extra, MCP remoto.

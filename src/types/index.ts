@@ -26,7 +26,13 @@ export interface Message {
   autor: 'contacto' | 'agente'
   contenido: string
   fecha: string
+  /** Borrador generado por IA en modo copiloto: guardado, NO enviado al cliente. */
+  esBorrador?: boolean
 }
+
+export type ModoControl = 'humano' | 'copiloto' | 'autonomo'
+
+export const MODOS_CONTROL: ModoControl[] = ['humano', 'copiloto', 'autonomo']
 
 export interface Conversation {
   id: string
@@ -37,6 +43,9 @@ export interface Conversation {
   prioridad: Prioridad
   estado: EstadoConversacion
   etiquetas: string[]
+  /** Modo de control humano/IA (HITL). Default 'humano' en BD. */
+  modoControl?: ModoControl
+  motivoEscalamiento?: string
 }
 
 export interface Opportunity {

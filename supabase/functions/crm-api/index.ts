@@ -13,6 +13,7 @@ import {
   leerJson,
   manejarCors,
   normalizarCanal,
+  registrarEvento,
   respuestaJson,
   textoSeguro,
 } from '../_shared/crm.ts'
@@ -372,15 +373,141 @@ Deno.serve(async (req: Request) => {
         ? conversacion.mensajes[0]
         : undefined
       const { mensajes: _ignorados, ...conversacionSinMensajes } = conversacion
+
+      // Entrega al canal: si es respuesta del agente por Telegram, se envía
+      // con el bot (el token solo existe en el servidor).
+      let enviadoTelegram = false
+      if (autorRaw === 'agente' && canal === 'Telegram') {
+        const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN')
+        const chatId = (contacto.canal_ids as Record<string, string> | undefined)?.['Telegram']
+        if (botToken && chatId) {
+          try {
+            const r = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ chat_id: chatId, text: texto }),
+            })
+            enviadoTelegram = r.ok
+          } catch {
+            enviadoTelegram = false
+          }
+        }
+      }
+
       return respuestaJson(
         {
           ok: true,
           conversacionId: conversacion.id,
           conversacion: conversacionSinMensajes,
           mensaje: mensajeInsertado,
+          enviadoTelegram,
         },
         201,
       )
+    }
+
+    // PATCH /conversaciones/:id — control humano (HITL): {modoControl, motivoEscalamiento?}
+    if (recurso === 'conversaciones' && segmentos.length === 2 && metodo === 'PATCH') {
+      const body = await leerJson(req)
+      if (!body) return errorJson('JSON inválido', 400)
+      const modo = textoSeguro(body.modoControl) || textoSeguro(body.modo_control)
+      if (modo !== 'humano' && modo !== 'copiloto' && modo !== 'autonomo') {
+        return errorJson("modoControl debe ser 'humano', 'copiloto' o 'autonomo'", 400)
+      }
+      const motivo = textoSeguro(body.motivoEscalamiento) || textoSeguro(body.motivo_escalamiento)
+      const cambios: Record<string, unknown> = { modo_control: modo }
+      if (motivo) cambios.motivo_escalamiento = motivo
+      if (modo === 'humano') {
+        cambios.escalada_en = new Date().toISOString()
+        if (!motivo) cambios.motivo_escalamiento = 'Control humano tomado vía API'
+      }
+      const { data, error } = await supabase
+        .from('conversaciones')
+        .update(cambios)
+        .eq('id', param)
+        .select('*')
+        .single()
+      if (error) {
+        if (esNoEncontrado(error)) return errorJson('Conversación no encontrada', 404)
+        return errorDeSupabase(error)
+      }
+      return respuestaJson(data, 200)
+    }
+
+    // POST /conversaciones/:id/aprobar-borrador {mensajeId} — aprueba y envía (Telegram)
+    if (recurso === 'conversaciones' && segmentos.length === 3 && segmentos[2] === 'aprobar-borrador') {
+      if (metodo !== 'POST') return errorJson('Método no permitido', 405)
+      const body = await leerJson(req)
+      if (!body) return errorJson('JSON inválido', 400)
+      const mensajeId = textoSeguro(body.mensajeId) || textoSeguro(body.mensaje_id)
+      if (!mensajeId) return errorJson('mensajeId es obligatorio', 400)
+
+      const { data: mensaje, error: errorMensaje } = await supabase
+        .from('mensajes')
+        .select('*')
+        .eq('id', mensajeId)
+        .single()
+      if (errorMensaje) {
+        if (esNoEncontrado(errorMensaje)) return errorJson('Mensaje no encontrado', 404)
+        return errorDeSupabase(errorMensaje)
+      }
+      if (String(mensaje.conversacion_id) !== param) {
+        return errorJson('El mensaje no pertenece a esta conversación', 400)
+      }
+      if (!mensaje.es_borrador) {
+        return errorJson('El mensaje no es un borrador pendiente', 409)
+      }
+
+      const { data: conv } = await supabase
+        .from('conversaciones')
+        .select('canal, contacto_id')
+        .eq('id', param)
+        .single()
+      const canal = textoSeguro(conv?.canal) || 'Web'
+
+      const { data: actualizado, error: errorUpdate } = await supabase
+        .from('mensajes')
+        .update({ es_borrador: false })
+        .eq('id', mensajeId)
+        .select('*')
+        .single()
+      if (errorUpdate) return errorDeSupabase(errorUpdate)
+
+      let enviado = false
+      let detalle = 'Borrador aprobado en el CRM; sin envío al canal.'
+      if (canal === 'Telegram') {
+        const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN')
+        const { data: contacto } = await supabase
+          .from('contactos')
+          .select('canal_ids')
+          .eq('id', String(conv?.contacto_id ?? ''))
+          .maybeSingle()
+        const chatId = (contacto?.canal_ids as Record<string, string> | undefined)?.['Telegram']
+        if (botToken && chatId) {
+          try {
+            const r = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ chat_id: chatId, text: textoSeguro(mensaje.contenido) }),
+            })
+            enviado = r.ok
+            detalle = enviado
+              ? 'Borrador aprobado y enviado por Telegram.'
+              : 'Borrador aprobado, pero Telegram rechazó el envío (chat no encontrado o bot sin acceso).'
+          } catch {
+            detalle = 'Borrador aprobado, pero falló la conexión con Telegram.'
+          }
+        } else {
+          detalle = 'Borrador aprobado en el CRM; falta TELEGRAM_BOT_TOKEN o el chat_id del contacto para enviarlo.'
+        }
+      }
+
+      await registrarEvento(supabase, canal, 'borrador_aprobado', {
+        conversacionId: param,
+        mensajeId,
+        enviado,
+      })
+      return respuestaJson({ ok: true, mensaje: actualizado, enviado, detalle, canal }, 200)
     }
 
     if (recurso === 'conversaciones' && segmentos.length === 2) {

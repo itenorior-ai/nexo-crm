@@ -17,12 +17,18 @@
 | 11 | Dedup por `update_id` de Telegram | Mensaje repetido exacto no se guarda 2× | No implementado aún: el 2º POST agrega otro mensaje igual | ❌ Pendiente | Observado en prueba #10 |
 | 12 | API rechaza credenciales inválidas | 401 sin `x-api-key` | 401 sin clave / 200 con clave (sesión anterior) | ✅ Pasa | Pruebas de integración 2026-12-20 |
 | 13 | Telegram real bidireccional | Mensaje real recibido y respondido en Telegram | Sin token de bot del usuario: no ejecutable aún | ⏳ Bloqueada | Requiere `TELEGRAM_BOT_TOKEN` |
-| 14 | Aislamiento entre workspaces | Usuario A no ve datos de B | Modelo workspace aún no implementado (Fase 2); RLS demo por rol | ❌ Pendiente | STATUS.md |
+| 14 | Aislamiento entre workspaces | Usuario A no ve datos de B | Workspace demo + `es_miembro()` en RLS; usuario aislado ve 0 (ver #23) | ✅ Pasa | Navegador (Fase 2) |
 | 15 | Operador no ejecuta acciones de admin | Permiso denegado por rol | Roles/audit aún no implementados (Fase 2); existe Auth (Fase 1) | ❌ Pendiente | STATUS.md |
-| 16 | Control humano bloquea IA | Agente no envía tras escalamiento | HITL en servidor es Fase 3 | ❌ Pendiente | STATUS.md |
+| 16 | Control humano bloquea IA | Agente no envía tras escalamiento | Modo releído en servidor en cada webhook; escenario completo ✅ (ver #22) | ✅ Pasa (base) | Script terminal (Fase 2) |
 | 17 | Secretos fuera del frontend/repo | `.env.local` ignorado; claves solo en Secrets | `git check-ignore` OK para `.env.local` y `.vercel`; Vercel env cifrado | ✅ Pasa | Terminal |
 | 18 | Despliegue Vercel (producción) | URL pública sirve la versión Fase 1 | Ready; alias `nexo-crm-wheat.vercel.app` sirve asset nuevo y puerta de login, sin errores | ✅ Pasa | `vercel ls/inspect` + navegador |
 | 19 | Despliegue GitHub Pages | Sirve la versión Fase 1 | HTTP 200 con asset nuevo (`BBu0AtRE`) | ✅ Pasa | curl |
+| 20 | Webhook Telegram registrado | URL apunta a la Edge Function, sin errores | `getWebhookInfo`: URL correcta, pending 0, `last_error_message: None` | ✅ Pasa | API de Telegram (terminal) |
+| 21 | Telegram real bidireccional | Mensaje real recibido y respuesta visible en Telegram | Aún no enviado por el usuario (las 2 conv. Telegram en BD son del seed, jun-2026) | ⏳ Bloqueada | REST/crm-api |
+| 22 | HITL: humano bloquea respuesta automática | En modo humano no hay mensaje del agente nuevo | Escenario 8 pasos: humano→autónomo(agente creado)→copiloto(borrador `es_borrador=true`)→aprobación→humano (agentes 2→2) | ✅ Pasa | Script terminal vs Edge Functions |
+| 23 | Aislamiento entre workspaces | Usuario de otro workspace ve 0 datos del demo | `aislamiento@nexo.ejemplo`: panel en 0 y aviso de aislamiento; demo vuelve a 12 | ✅ Pasa | Navegador (2 sesiones) |
+| 24 | MCP tras RLS estricta | `resumen_dashboard` con service_role | Devuelve totales reales (12 contactos, $419,000) | ✅ Pasa | Handshake MCP por terminal |
+| 25 | Respuesta manual API → Telegram | Agente vía `crm-api` intenta entrega | 201 con `enviadoTelegram:false` esperado (chat ficticio 999000444) | ✅ Pasa (código) | Script terminal |
 
 ## Notas
 - Usuario demo de pruebas: `demo@nexo.ejemplo` (confirmado por Admin API; su
