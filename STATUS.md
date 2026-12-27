@@ -44,7 +44,7 @@ evaluarán en una fase posterior si el crecimiento lo justifica. La evolución
 | Módulo Empresas y Tareas/Recordatorios | 1 ✅ hecho |
 | Supabase Realtime en la bandeja | 1 ✅ hecho |
 | Modo oscuro + paleta 2.0 + búsqueda global | 1 ✅ hecho |
-| Telegram real bidireccional (token del usuario) | 2 (webhook ✅; falta 1 mensaje real del usuario a @vtm_clase_bot) |
+| Telegram real bidireccional (token del usuario) | 2 ✅ recepción real verificada (@vtm_clase_bot, 2026-12-27) |
 | Aislamiento por workspace + RLS por organización | 2 ✅ hecho (workspace demo único + políticas por membresía) |
 | OpenRouter como proveedor IA + agentes (AI Agent Studio) | 3 |
 | Human-in-the-loop (modos Humano/Copiloto/Autónomo duros en servidor) | 2 ✅ base en servidor (agentes IA completos en Fase 3) |

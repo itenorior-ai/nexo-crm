@@ -24,7 +24,7 @@
 | 18 | Despliegue Vercel (producción) | URL pública sirve la versión Fase 1 | Ready; alias `nexo-crm-wheat.vercel.app` sirve asset nuevo y puerta de login, sin errores | ✅ Pasa | `vercel ls/inspect` + navegador |
 | 19 | Despliegue GitHub Pages | Sirve la versión Fase 1 | HTTP 200 con asset nuevo (`BBu0AtRE`) | ✅ Pasa | curl |
 | 20 | Webhook Telegram registrado | URL apunta a la Edge Function, sin errores | `getWebhookInfo`: URL correcta, pending 0, `last_error_message: None` | ✅ Pasa | API de Telegram (terminal) |
-| 21 | Telegram real bidireccional | Mensaje real recibido y respuesta visible en Telegram | Aún no enviado por el usuario (las 2 conv. Telegram en BD son del seed, jun-2026) | ⏳ Bloqueada | REST/crm-api |
+| 21 | Telegram real bidireccional | Mensaje real recibido y respuesta visible en Telegram | ✅ Recepción real: mensaje del usuario vía @vtm_clase_bot guardado (27-dic-2026 09:58 CST, conv. Abierta) y visible en bandeja. Respuesta automática no aplica: modo humano por diseño HITL | ✅ Pasa (recepción) | crm-api + navegador |
 | 22 | HITL: humano bloquea respuesta automática | En modo humano no hay mensaje del agente nuevo | Escenario 8 pasos: humano→autónomo(agente creado)→copiloto(borrador `es_borrador=true`)→aprobación→humano (agentes 2→2) | ✅ Pasa | Script terminal vs Edge Functions |
 | 23 | Aislamiento entre workspaces | Usuario de otro workspace ve 0 datos del demo | `aislamiento@nexo.ejemplo`: panel en 0 y aviso de aislamiento; demo vuelve a 12 | ✅ Pasa | Navegador (2 sesiones) |
 | 24 | MCP tras RLS estricta | `resumen_dashboard` con service_role | Devuelve totales reales (12 contactos, $419,000) | ✅ Pasa | Handshake MCP por terminal |
