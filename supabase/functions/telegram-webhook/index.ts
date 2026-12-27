@@ -17,7 +17,9 @@ import { clasificarMensaje, ejecutarIA } from '../_shared/ia.ts'
 
 const SYSTEM_TELEGRAM =
   'Eres el asistente de Nexo CRM. Responde breve y amable al cliente por Telegram, ' +
-  'sin inventar precios, productos ni compromisos. Di que un asesor revisará su mensaje si no sabes la respuesta.'
+  'sin inventar precios, productos ni compromisos. Di que un asesor revisará su mensaje si no sabes la respuesta. ' +
+  'Usa la conversación previa para no repetir saludos ni volver a preguntar lo que ya te dijeron. ' +
+  'Si piden una cotización, pregunta de uno en uno lo que falte: qué necesita, cantidad y para cuándo.'
 
 Deno.serve(async (req: Request) => {
   const cors = manejarCors(req)
@@ -73,7 +75,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const nombre =
-      textoSeguro(chat.first_name) ||
+      [textoSeguro(chat.first_name), textoSeguro(chat.last_name)].filter(Boolean).join(' ') ||
       textoSeguro(chat.username) ||
       `Telegram ${chatId}`
 
@@ -92,10 +94,10 @@ Deno.serve(async (req: Request) => {
     // Clasificación local por palabras clave (best-effort: si falla, se loguea).
     const categoria = clasificarMensaje(texto)
     try {
-      const { error: errorCategoria } = await supabase
-        .from('conversaciones')
-        .update({ categoria })
-        .eq('id', conversacion.id)
+      // Un "ok, gracias" (Otros) no debe borrar una categoría útil ya asignada.
+      let cambio = supabase.from('conversaciones').update({ categoria }).eq('id', conversacion.id)
+      if (categoria === 'Otros') cambio = cambio.eq('categoria', '')
+      const { error: errorCategoria } = await cambio
       if (errorCategoria) {
         console.error('No se pudo guardar la categoría IA:', errorCategoria.message)
       }
@@ -120,16 +122,56 @@ Deno.serve(async (req: Request) => {
         conversacionId: conversacion.id,
       })
     } else {
-      const resultadoIA = await ejecutarIA({
-        system: SYSTEM_TELEGRAM,
-        mensaje: `Cliente ${nombre}: ${texto}`,
-        agenteNombre: 'Recepción',
-        conversacionId: conversacion.id,
-      })
-      const textoRespuesta =
-        resultadoIA?.texto?.trim() ||
-        `Hola ${nombre}, gracias por tu mensaje. Lo recibimos en Nexo CRM y un asesor lo revisará en breve.`
-      const esBorrador = modo === 'copiloto'
+      // Quejas y urgencias pasan a una persona: la IA no las atiende sola.
+      const escalar = categoria === 'Quejas' || categoria === 'Urgencias'
+      if (botToken && modo === 'autonomo') {
+        // Muestra "escribiendo…" en Telegram mientras se genera la respuesta.
+        await fetch(`https://api.telegram.org/bot${botToken}/sendChatAction`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: chat.id, action: 'typing' }),
+        }).catch(() => undefined)
+      }
+
+      let textoRespuesta: string
+      if (texto === '/start') {
+        textoRespuesta = `Hola ${nombre}, bienvenido a Nexo CRM. Cuéntanos en qué podemos ayudarte.`
+      } else if (escalar) {
+        textoRespuesta = `${nombre}, lamentamos la situación. Ya avisamos a una persona del equipo para que te atienda.`
+      } else {
+        // Últimos mensajes realmente enviados o recibidos (incluye el actual).
+        const { data: previos } = await supabase
+          .from('mensajes')
+          .select('autor, contenido')
+          .eq('conversacion_id', conversacion.id)
+          .eq('es_borrador', false)
+          .order('fecha', { ascending: false })
+          .limit(10)
+        const historial = (previos ?? [])
+          .reverse()
+          .map((m) => `${m.autor === 'agente' ? 'Asistente' : nombre}: ${m.contenido}`)
+          .join('\n')
+        const resultadoIA = await ejecutarIA({
+          system: SYSTEM_TELEGRAM,
+          mensaje: `Conversación hasta ahora:\n${historial}\n\nEscribe solo tu siguiente respuesta al cliente.`,
+          agenteNombre: 'Recepción',
+          conversacionId: conversacion.id,
+        })
+        textoRespuesta =
+          resultadoIA?.texto?.trim() ||
+          `Hola ${nombre}, gracias por tu mensaje. Lo recibimos en Nexo CRM y un asesor lo revisará en breve.`
+      }
+
+      // La IA tarda: si alguien tomó el control entretanto, no se envía nada.
+      const { data: vigente } = await supabase
+        .from('conversaciones')
+        .select('modo_control')
+        .eq('id', conversacion.id)
+        .maybeSingle()
+      if ((vigente?.modo_control ?? 'humano') === 'humano') {
+        return respuestaJson({ ok: true, conversacionId: conversacion.id, contactoId: contacto.id, respuestaAutomatica: 'ninguna' }, 200)
+      }
+      const esBorrador = modo === 'copiloto' || vigente?.modo_control === 'copiloto'
       const { error: errorBorrador } = await supabase.from('mensajes').insert({
         id: crypto.randomUUID(),
         conversacion_id: conversacion.id,
@@ -141,7 +183,17 @@ Deno.serve(async (req: Request) => {
       if (errorBorrador) console.error('No se pudo guardar la respuesta IA:', errorBorrador.message)
       await supabase
         .from('conversaciones')
-        .update({ fecha_ultimo_mensaje: new Date().toISOString() })
+        .update({
+          fecha_ultimo_mensaje: new Date().toISOString(),
+          ...(escalar
+            ? {
+                modo_control: 'humano',
+                prioridad: 'Alta',
+                motivo_escalamiento: `Escalada automática: ${categoria}`,
+                escalada_en: new Date().toISOString(),
+              }
+            : {}),
+        })
         .eq('id', conversacion.id)
 
       if (esBorrador) {

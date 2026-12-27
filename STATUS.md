@@ -88,6 +88,11 @@ evaluarán en una fase posterior si el crecimiento lo justifica. La evolución
 - La bandeja se refresca además cada 10 s por si el canal en vivo se corta.
 - Updates repetidos ignorados; fotos y audios quedan anotados.
 - Los borradores del modo Copiloto se revisan y envían desde la bandeja.
+- El bot usa los últimos 10 mensajes como contexto, muestra "escribiendo…",
+  escala quejas y urgencias a una persona y no envía si alguien tomó el control.
+- **Pendiente:** hay una copia antigua del CRM abierta que borra mensajes
+  nuevos. Cerrar las pestañas viejas (incluido OpenCode) y repetir la prueba
+  de varios mensajes, que no se pudo completar.
 
 ## Reglas de honestidad operativa
 - Nada se marca "conectado" sin comprobación real (estados de canal).
