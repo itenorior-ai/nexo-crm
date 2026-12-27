@@ -1,0 +1,104 @@
+.emp-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.emp-encabezado {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.emp-titulo {
+  margin-bottom: 0;
+}
+
+.emp-origen {
+  color: var(--texto-suave);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.emp-form-acciones {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.emp-aviso {
+  border-color: #fcd34d;
+  background: #fffbeb;
+}
+
+.emp-aviso-texto {
+  margin: 0 0 12px;
+  color: var(--ambar);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.emp-sin-ficha {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.emp-sin-ficha-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.emp-vacio {
+  color: var(--texto-suave);
+  text-align: center;
+  padding: 16px 12px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.emp-empresa {
+  color: var(--azul-oscuro);
+  overflow-wrap: anywhere;
+}
+
+.emp-sub {
+  color: var(--texto-suave);
+  font-size: 0.82rem;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+
+.emp-sub a {
+  color: var(--acento);
+  overflow-wrap: anywhere;
+}
+
+.emp-acciones {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 700px) {
+  .emp-form-acciones .btn {
+    flex: 1 1 auto;
+  }
+
+  .emp-sin-ficha-item .btn {
+    width: 100%;
+  }
+}

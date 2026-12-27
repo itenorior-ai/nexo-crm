@@ -1,9 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { User } from '@supabase/supabase-js'
 import Dashboard from './components/Dashboard'
 import Contacts from './components/Contacts'
 import Conversations from './components/Conversations'
 import Pipeline from './components/Pipeline'
 import { cargarDatos, guardarDatos } from './services/storage'
+import Login from './components/Login'
+import Companies from './components/Companies'
+import Tasks from './components/Tasks'
 import Integrations from './components/Integrations'
 import type { ConfiguracionCanal } from './components/Integrations'
 import Chatbot from './components/Chatbot'
@@ -13,6 +17,7 @@ import {
   guardarConfiguracion,
   guardarEnSupabase,
   haySupabaseConfigurado,
+  obtenerSupabase,
 } from './services/supabase'
 import { crearDatosIniciales } from './data/seed'
 import type { Contact, Conversation, CRMData, Opportunity } from './types'
@@ -20,19 +25,39 @@ import type { Contact, Conversation, CRMData, Opportunity } from './types'
 type Seccion =
   | 'panel'
   | 'contactos'
+  | 'empresas'
   | 'conversaciones'
   | 'oportunidades'
+  | 'tareas'
   | 'integraciones'
   | 'chatbot'
 type OrigenDatos = 'supabase' | 'local'
 
 const TITULOS: Record<Seccion, string> = {
-  panel: 'Panel general',
+  panel: 'Inicio',
   contactos: 'Contactos',
+  empresas: 'Empresas',
   conversaciones: 'Conversaciones',
   oportunidades: 'Oportunidades comerciales',
+  tareas: 'Tareas',
   integraciones: 'Integraciones',
   chatbot: 'Chatbot IA',
+}
+
+/** Comparación estable (por id) para evitar bucles Realtime <-> guardado. */
+function mismoContenido(a: CRMData, b: CRMData): boolean {
+  const canon = (d: CRMData) =>
+    JSON.stringify({
+      contactos: [...d.contactos].sort((x, y) => x.id.localeCompare(y.id)),
+      conversaciones: [...d.conversaciones]
+        .sort((x, y) => x.id.localeCompare(y.id))
+        .map((c) => ({
+          ...c,
+          mensajes: [...c.mensajes].sort((x, y) => x.id.localeCompare(y.id)),
+        })),
+      oportunidades: [...d.oportunidades].sort((x, y) => x.id.localeCompare(y.id)),
+    })
+  return canon(a) === canon(b)
 }
 
 const CLAVE_CONFIG_LOCAL = 'nexo-crm-configuraciones-v1'
@@ -49,6 +74,45 @@ export default function App() {
   const [configuraciones, setConfiguraciones] = useState<
     Record<string, ConfiguracionCanal>
   >({})
+  const [usuario, setUsuario] = useState<User | null>(null)
+  const [cargandoAuth, setCargandoAuth] = useState(haySupabaseConfigurado())
+  const [tema, setTema] = useState<'claro' | 'oscuro'>(() =>
+    localStorage.getItem('nexo-tema') === 'oscuro' ? 'oscuro' : 'claro',
+  )
+  const [consultaGlobal, setConsultaGlobal] = useState('')
+  const datosRef = useRef<CRMData>(VACIO)
+
+  useEffect(() => {
+    datosRef.current = datos
+  }, [datos])
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-tema', tema)
+    localStorage.setItem('nexo-tema', tema)
+  }, [tema])
+
+  // Sesión de Supabase Auth (si hay Supabase configurado).
+  useEffect(() => {
+    const supabase = obtenerSupabase()
+    if (!supabase) {
+      setCargandoAuth(false)
+      return
+    }
+    let vivo = true
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!vivo) return
+      setUsuario(data.session?.user ?? null)
+      setCargandoAuth(false)
+    })
+    const { data: listener } = supabase.auth.onAuthStateChange((_evento, sesion) => {
+      setUsuario(sesion?.user ?? null)
+      setCargandoAuth(false)
+    })
+    return () => {
+      vivo = false
+      listener.subscription.unsubscribe()
+    }
+  }, [])
 
   // Carga inicial: intenta Supabase; si falla (o no está configurado), localStorage.
   useEffect(() => {
@@ -129,6 +193,42 @@ export default function App() {
     }
   }, [datos, cargando, origen])
 
+  // Realtime: cambios remotos (otros usuarios/webhooks) sin recargar la página.
+  useEffect(() => {
+    if (origen !== 'supabase' || !usuario) return
+    const supabase = obtenerSupabase()
+    if (!supabase) return
+    let cancelado = false
+    let temporizador: number | undefined
+
+    const recargar = () => {
+      window.clearTimeout(temporizador)
+      temporizador = window.setTimeout(() => {
+        void cargarDesdeSupabase()
+          .then((remoto) => {
+            if (!cancelado && remoto && !mismoContenido(datosRef.current, remoto)) {
+              setDatos(remoto)
+            }
+          })
+          .catch(() => undefined)
+      }, 400)
+    }
+
+    const canal = supabase
+      .channel('nexo-crm-realtime')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'mensajes' }, recargar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'conversaciones' }, recargar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'contactos' }, recargar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'oportunidades' }, recargar)
+      .subscribe()
+
+    return () => {
+      cancelado = true
+      window.clearTimeout(temporizador)
+      void supabase.removeChannel(canal)
+    }
+  }, [origen, usuario])
+
   const crearContacto = (c: Contact) =>
     setDatos((d) => ({ ...d, contactos: [...d.contactos, c] }))
   const editarContacto = (c: Contact) =>
@@ -184,6 +284,21 @@ export default function App() {
     })
   }
 
+  if (cargandoAuth) {
+    return (
+      <div className="content">
+        <section className="panel">
+          <h1>NEXO — AI Operations Hub</h1>
+          <p>Verificando tu sesión…</p>
+        </section>
+      </div>
+    )
+  }
+
+  if (haySupabaseConfigurado() && !usuario) {
+    return <Login />
+  }
+
   if (cargando) {
     return (
       <div className="content">
@@ -196,20 +311,49 @@ export default function App() {
   }
 
   const nav: { id: Seccion; etiqueta: string }[] = [
-    { id: 'panel', etiqueta: 'Panel general' },
+    { id: 'panel', etiqueta: 'Inicio' },
     { id: 'contactos', etiqueta: 'Contactos' },
+    { id: 'empresas', etiqueta: 'Empresas' },
     { id: 'conversaciones', etiqueta: 'Conversaciones' },
-    { id: 'oportunidades', etiqueta: 'Oportunidades' },
+    { id: 'oportunidades', etiqueta: 'Ventas' },
+    { id: 'tareas', etiqueta: 'Tareas' },
     { id: 'integraciones', etiqueta: 'Integraciones' },
     { id: 'chatbot', etiqueta: 'Chatbot IA' },
   ]
+
+  const busqueda = consultaGlobal.trim().toLowerCase()
+  const resultadosBusqueda =
+    busqueda.length < 2
+      ? []
+      : [
+          ...datos.contactos
+            .filter((c) =>
+              [c.nombre, c.empresa, c.correo].some((v) => v.toLowerCase().includes(busqueda)),
+            )
+            .slice(0, 4)
+            .map((c) => ({
+              clave: `c-${c.id}`,
+              tipo: 'Contacto',
+              texto: `${c.nombre} · ${c.empresa}`,
+              ir: () => setSeccion('contactos'),
+            })),
+          ...datos.oportunidades
+            .filter((o) => o.nombre.toLowerCase().includes(busqueda))
+            .slice(0, 3)
+            .map((o) => ({
+              clave: `o-${o.id}`,
+              tipo: 'Oportunidad',
+              texto: `${o.nombre} · ${o.etapa}`,
+              ir: () => setSeccion('oportunidades'),
+            })),
+        ]
 
   return (
     <div className="app-layout">
       <aside className="sidebar">
         <div className="logo">
           <span className="logo-marca" aria-hidden="true">N</span>
-          <span>Nexo CRM</span>
+          <span>NEXO CRM 2.0</span>
         </div>
         <nav className="sidebar-nav" aria-label="Navegación principal">
           {nav.map((item) => (
@@ -232,6 +376,18 @@ export default function App() {
             </button>
           ))}
         </nav>
+        {usuario && (
+          <div className="sidebar-demo">
+            <p style={{ margin: '0 0 8px', overflowWrap: 'anywhere' }}>{usuario.email}</p>
+            <button
+              type="button"
+              className="btn btn-secondary btn-small"
+              onClick={() => void obtenerSupabase()?.auth.signOut()}
+            >
+              Cerrar sesión
+            </button>
+          </div>
+        )}
         <p className="sidebar-demo">
           {origen === 'supabase'
             ? 'Datos guardados en Supabase (demo, sin autenticación). Las conversaciones son simuladas.'
@@ -242,16 +398,52 @@ export default function App() {
       <div className="main-column">
         <header className="topbar">
           <h1>{TITULOS[seccion]}</h1>
-          <span
-            className="modo-demo"
-            title={
-              origen === 'supabase'
-                ? 'Los datos se leen y guardan en la base de datos Supabase del proyecto nexo-crm.'
-                : 'Los datos ficticios se guardan en tu navegador (localStorage).'
-            }
-          >
-            {origen === 'supabase' ? 'Base de datos: Supabase' : 'Modo demostración local'}
-          </span>
+          <div className="topbar-acciones">
+            <div className="busqueda-global">
+              <input
+                type="search"
+                value={consultaGlobal}
+                onChange={(e) => setConsultaGlobal(e.target.value)}
+                placeholder="Buscar contactos u oportunidades…"
+                aria-label="Búsqueda global"
+              />
+              {resultadosBusqueda.length > 0 && (
+                <div className="busqueda-resultados">
+                  {resultadosBusqueda.map((r) => (
+                    <button
+                      key={r.clave}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault()
+                        r.ir()
+                        setConsultaGlobal('')
+                      }}
+                    >
+                      <span className="busqueda-tipo">{r.tipo}</span>
+                      {r.texto}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary btn-small"
+              onClick={() => setTema(tema === 'oscuro' ? 'claro' : 'oscuro')}
+            >
+              Modo {tema === 'oscuro' ? 'claro' : 'oscuro'}
+            </button>
+            <span
+              className="modo-demo"
+              title={
+                origen === 'supabase'
+                  ? 'Los datos se leen y guardan en la base de datos Supabase del proyecto nexo-crm.'
+                  : 'Los datos ficticios se guardan en tu navegador (localStorage).'
+              }
+            >
+              {origen === 'supabase' ? 'Base de datos: Supabase' : 'Modo demostración local'}
+            </span>
+          </div>
         </header>
 
         {avisoConexion && (
@@ -290,6 +482,8 @@ export default function App() {
               onEditar={editarOportunidad}
             />
           )}
+          {seccion === 'empresas' && <Companies datos={datos} />}
+          {seccion === 'tareas' && <Tasks datos={datos} />}
           {seccion === 'integraciones' && (
             <Integrations
               configuraciones={configuraciones}

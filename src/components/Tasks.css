@@ -1,0 +1,147 @@
+.tsk-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.tsk-encabezado {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tsk-titulo-seccion {
+  margin-bottom: 0;
+}
+
+.tsk-origen {
+  color: var(--texto-suave);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.tsk-campo-ancho {
+  grid-column: span 2;
+}
+
+.tsk-form-acciones {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.tsk-filtros {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.tsk-filtro-activo {
+  background: var(--acento);
+  border-color: var(--acento);
+  color: #fff;
+}
+
+.tsk-filtro-activo:hover {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.tsk-filtro-conteo {
+  font-weight: 800;
+}
+
+.tsk-vacio {
+  color: var(--texto-suave);
+  text-align: center;
+  padding: 16px 12px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.tsk-check {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--acento);
+  cursor: pointer;
+}
+
+.tsk-check:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.tsk-solo-lectura {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.tsk-titulo {
+  color: var(--azul-oscuro);
+  overflow-wrap: anywhere;
+}
+
+.tsk-titulo-completado {
+  color: var(--texto-suave);
+  text-decoration: line-through;
+  overflow-wrap: anywhere;
+}
+
+.tsk-descripcion {
+  color: var(--texto-suave);
+  font-size: 0.85rem;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+
+.tsk-badges {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.tsk-badge-vencida {
+  background: var(--rojo-suave);
+  color: var(--rojo);
+  border: 1px solid #fca5a5;
+}
+
+.tsk-badge-completada {
+  background: var(--verde-suave);
+  color: var(--verde);
+  border: 1px solid #86efac;
+}
+
+.tsk-vencimiento-vencido {
+  color: var(--rojo);
+  font-weight: 700;
+}
+
+.tsk-acciones {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 700px) {
+  .tsk-campo-ancho {
+    grid-column: span 1;
+  }
+
+  .tsk-form-acciones .btn {
+    flex: 1 1 auto;
+  }
+
+  .tsk-filtros .btn {
+    flex: 1 1 auto;
+  }
+}

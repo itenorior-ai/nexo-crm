@@ -1,0 +1,77 @@
+# STATUS — NEXO CRM 2.0 (AI Operations Hub)
+
+> Actualizado: 2026-12-27 · Grupo E1601.2 · Programa de IA y Automatización, Top Learning
+> (Prof. Kevin Daniel Martínez Orozco)
+
+## Punto de recuperación
+
+- Tag `pre-2.0-fase1-20261227` (= `cac4d34`, publicado en GitHub) creado antes
+  de cualquier cambio 2.0.
+- Ramas: `main` (producción GitHub Pages) y `chore/vercel-deploy`
+  (vínculo con Vercel iniciado por Claude Code; proyecto Vercel `nexo-crm`).
+
+## Decisión de arquitectura (Fase 1)
+
+Se **conserva el stack existente** (Vite + React 19 + TypeScript + CSS propio +
+Supabase PostgreSQL/Edge Functions), porque ya funciona, está desplegado y la
+propia especificación indica no migrar un stack adecuado. Next.js/Tailwind se
+evaluarán en una fase posterior si el crecimiento lo justifica. La evolución
+2.0 se construye encima, sin borrar datos ni despliegues existentes.
+
+## Inventario verificado (2026-12-27)
+
+### ✅ Real y probado
+- Contactos, conversaciones, mensajes y oportunidades persistentes en Supabase.
+- Dashboard con indicadores calculados, pipeline Kanban, búsqueda/filtros.
+- Multi-canal (Telegram/WhatsApp/Meta/Web/n8n) a nivel de Edge Functions con
+  payloads de ejemplo procesados (contacto + conversación creados).
+- API REST `crm-api` con `x-api-key` (401 sin clave / 200 con clave).
+- Chatbot grounded (modo local; proveedor IA si hay clave en Supabase Secrets).
+- Servidor MCP en `mcp-server/` (12 tools; `resumen_dashboard` probado).
+- Publicación en GitHub (repo público) + GitHub Pages (`docs/`).
+- Vercel: proyecto vinculado localmente (`.vercel/project.json`, ignorado por git).
+
+### 🟠 Simulado / de demostración (identificado como tal en la UI)
+- Mensajes de canales sin credenciales de plataforma: se procesan payloads de
+  ejemplo, pero no hay conversación real con un usuario en Telegram/WhatsApp.
+- Datos ficticios de demostración (equivaldrán a "Comercial Nova México" al
+  normalizar el seed; la demo interna se ampliará en Fase 1).
+
+### ❌ Pendiente (con fase asignada)
+| Capacidad | Fase |
+|---|---|
+| Autenticación de usuarios (Supabase Auth) y roles | 1 ✅ hecho |
+| Módulo Empresas y Tareas/Recordatorios | 1 ✅ hecho |
+| Supabase Realtime en la bandeja | 1 ✅ hecho |
+| Modo oscuro + paleta 2.0 + búsqueda global | 1 ✅ hecho |
+| Telegram real bidireccional (token del usuario) | 2 |
+| Aislamiento por workspace + RLS por organización | 2 |
+| OpenRouter como proveedor IA + agentes (AI Agent Studio) | 3 |
+| Human-in-the-loop (modos Humano/Copiloto/Autónomo duros en servidor) | 3 |
+| Copiloto con tools + referencias | 3 |
+| Workflows n8n JSON (3 flujos) + Automation Center | 4 |
+| Pipeline 7 etapas, tareas programadas, reportes | 4 |
+| RAG con pgvector + Knowledge Hub | 5 |
+| WhatsApp oficial completo, Gmail/IG/FB conectado | 5 |
+| MCP remoto con permisos lectura/escritura separados | 5 |
+| SLA, auditoría empresarial, control avanzado de costos | 5 |
+
+## Avance por fases
+
+- [x] **Fase 0 (previa):** CRM 1.x funcional en Supabase + integraciones base.
+- [x] **Fase 1 — Núcleo funcional:** auth (Supabase Auth email/password + usuario
+      demo), empresas, tareas, realtime, modo oscuro + paleta 2.0, búsqueda global,
+      pipeline de 7 etapas. Probado E2E (ver `TEST_REPORT.md`). → *completada 2026-12-27*
+      Nota: el entorno demo conserva los datos ficticios actuales (la normalización
+      de nombre a «Comercial Nova México» queda como pulido menor).
+- [ ] **Fase 2 — CRM conectado:** GitHub/Vercel verificados, Telegram real,
+      control humano, aislamiento workspace.
+- [ ] **Fase 3 — CRM inteligente:** OpenRouter, copiloto, agentes, ejecuciones.
+- [ ] **Fase 4 — Automatización y ventas:** n8n, API v2, pipeline completo.
+- [ ] **Fase 5 — Plataforma avanzada:** RAG, WhatsApp, canales extra, MCP remoto.
+
+## Reglas de honestidad operativa
+- Nada se marca "conectado" sin comprobación real (estados de canal).
+- Las credenciales viven en Supabase Secrets / `.env.local` (git-ignorado),
+  nunca en el frontend ni en el repo.
+- Cada fase termina con pruebas ejecutadas (`TEST_REPORT.md`), commit y push.

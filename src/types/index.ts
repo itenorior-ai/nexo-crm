@@ -7,7 +7,7 @@ export type Canal =
   | 'Web'
 export type EstadoConversacion = 'Abierta' | 'Pendiente' | 'Resuelta'
 export type Prioridad = 'Baja' | 'Media' | 'Alta'
-export type EtapaOportunidad = 'Nuevo prospecto' | 'Contactado' | 'En negociación' | 'Ganado' | 'Perdido'
+export type EtapaOportunidad = 'Nuevo prospecto' | 'Contactado' | 'Calificado' | 'Cotización' | 'En negociación' | 'Ganado' | 'Perdido'
 
 export interface Contact {
   id: string
@@ -75,6 +75,8 @@ export const PRIORIDADES: Prioridad[] = ['Baja', 'Media', 'Alta']
 export const ETAPAS_OPORTUNIDAD: EtapaOportunidad[] = [
   'Nuevo prospecto',
   'Contactado',
+  'Calificado',
+  'Cotización',
   'En negociación',
   'Ganado',
   'Perdido',
