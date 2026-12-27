@@ -46,9 +46,9 @@ evaluarán en una fase posterior si el crecimiento lo justifica. La evolución
 | Modo oscuro + paleta 2.0 + búsqueda global | 1 ✅ hecho |
 | Telegram real bidireccional (token del usuario) | 2 ✅ recepción real verificada (@vtm_clase_bot, 2026-12-27) |
 | Aislamiento por workspace + RLS por organización | 2 ✅ hecho (workspace demo único + políticas por membresía) |
-| OpenRouter como proveedor IA + agentes (AI Agent Studio) | 3 |
+| OpenRouter como proveedor IA + agentes (AI Agent Studio) | 3 ✅ (pendiente solo la clave `OPENROUTER_API_KEY` del usuario) |
 | Human-in-the-loop (modos Humano/Copiloto/Autónomo duros en servidor) | 2 ✅ base en servidor (agentes IA completos en Fase 3) |
-| Copiloto con tools + referencias | 3 |
+| Copiloto con tools + referencias | 3 ✅ v2 (referencias a registros + selector de agente) |
 | Workflows n8n JSON (3 flujos) + Automation Center | 4 |
 | Pipeline 7 etapas, tareas programadas, reportes | 4 |
 | RAG con pgvector + Knowledge Hub | 5 |
@@ -69,7 +69,14 @@ evaluarán en una fase posterior si el crecimiento lo justifica. La evolución
       cerrar el E2E), HITL en servidor (humano/copiloto/autónomo + borradores
       aprobables), aislamiento por workspace con RLS por membresía probado
       con 2 usuarios. → *completada 2026-12-27 (salvo el mensaje real)*
-- [ ] **Fase 3 — CRM inteligente:** OpenRouter, copiloto, agentes, ejecuciones.
+- [x] **Fase 3 — CRM inteligente:** cadena de proveedores (OpenRouter → Claude →
+      ChatGPT → local) sin clave aún (modo local activo y etiquetado), copiloto v2
+      con selector de agente y referencias, AI Agent Studio (7 agentes CRUD +
+      registro de ejecuciones en `agente_runs`), clasificación automática validada
+      en el webhook de Telegram, y envío real desde la bandeja (`enviar-respuesta`
+      con JWT) comprobado contra Telegram real. → *completada 2026-12-27*
+      Nota: para respuestas con IA real falta `OPENROUTER_API_KEY` (o Anthropic/
+      OpenAI) como secreto en Supabase.
 - [ ] **Fase 4 — Automatización y ventas:** n8n, API v2, pipeline completo.
 - [ ] **Fase 5 — Plataforma avanzada:** RAG, WhatsApp, canales extra, MCP remoto.
 

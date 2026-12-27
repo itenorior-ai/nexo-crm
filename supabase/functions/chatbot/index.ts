@@ -1,8 +1,12 @@
-// Chatbot grounded en el CRM (demo). POST {mensaje:string}.
-// Recupera coincidencias del CRM y responde SOLO con esos datos:
-// Claude si hay ANTHROPIC_API_KEY, OpenAI si hay OPENAI_API_KEY, o plantilla
-// local si no hay ninguna clave. Nunca afirma enviar mensajes a canales.
-// Secretos leídos: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (plataforma),
+// Chatbot grounded en el CRM (demo). POST {mensaje:string, agenteId?:string}.
+// Recupera coincidencias del CRM y responde SOLO con esos datos vía la
+// cadena IA compartida (_shared/ia.ts: OpenRouter -> Claude -> ChatGPT),
+// o plantilla local si ejecutarIA devuelve null. Si viene agenteId y el
+// agente existe, sus instrucciones se suman al system sin quitar la
+// restricción de responder solo con el contexto del CRM. Nunca afirma
+// enviar mensajes a canales.
+// Secretos leídos: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (plataforma) y,
+// vía _shared/ia.ts, OPENROUTER_API_KEY / OPENROUTER_MODEL,
 // ANTHROPIC_API_KEY / CHATBOT_MODEL_CLAUDE, OPENAI_API_KEY / CHATBOT_MODEL_OPENAI.
 import {
   crearClienteAdmin,
@@ -11,6 +15,7 @@ import {
   respuestaJson,
   textoSeguro,
 } from '../_shared/crm.ts'
+import { ejecutarIA } from '../_shared/ia.ts'
 import type { JsonRecord } from '../_shared/crm.ts'
 import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 
@@ -319,84 +324,6 @@ function responderLocal(ctx: ContextoCrm, mensaje: string): string {
   return lineas.join('\n')
 }
 
-async function responderConClaude(
-  mensaje: string,
-  contexto: string,
-  apiKey: string,
-): Promise<string | null> {
-  try {
-    const resp = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: Deno.env.get('CHATBOT_MODEL_CLAUDE') || 'claude-sonnet-4-5',
-        max_tokens: 500,
-        system: SYSTEM_ESTRICTO,
-        messages: [
-          { role: 'user', content: `Pregunta: ${mensaje}\n\nDATOS DEL CRM:\n${contexto}` },
-        ],
-      }),
-    })
-    if (!resp.ok) {
-      console.error(`Anthropic respondió ${resp.status}:`, await resp.text())
-      return null
-    }
-    const datos = (await resp.json()) as JsonRecord
-    const partes = Array.isArray(datos.content)
-      ? datos.content
-          .filter((p: JsonRecord) => p?.type === 'text')
-          .map((p: JsonRecord) => textoSeguro(p.text))
-          .filter((t: string) => t.length > 0)
-      : []
-    return partes.length > 0 ? partes.join('\n') : null
-  } catch (error) {
-    console.error('Error llamando a Anthropic:', error)
-    return null
-  }
-}
-
-async function responderConOpenAI(
-  mensaje: string,
-  contexto: string,
-  apiKey: string,
-): Promise<string | null> {
-  try {
-    const resp = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: Deno.env.get('CHATBOT_MODEL_OPENAI') || 'gpt-4o-mini',
-        max_tokens: 500,
-        temperature: 0,
-        messages: [
-          { role: 'system', content: SYSTEM_ESTRICTO },
-          {
-            role: 'user',
-            content: `Pregunta: ${mensaje}\n\nDATOS DEL CRM:\n${contexto}`,
-          },
-        ],
-      }),
-    })
-    if (!resp.ok) {
-      console.error(`OpenAI respondió ${resp.status}:`, await resp.text())
-      return null
-    }
-    const datos = (await resp.json()) as JsonRecord
-    const texto = textoSeguro(datos.choices?.[0]?.message?.content)
-    return texto || null
-  } catch (error) {
-    console.error('Error llamando a OpenAI:', error)
-    return null
-  }
-}
-
 Deno.serve(async (req: Request) => {
   const cors = manejarCors(req)
   if (cors) return cors
@@ -405,6 +332,7 @@ Deno.serve(async (req: Request) => {
   const body = await leerJson(req)
   const mensaje = textoSeguro(body?.mensaje)
   if (!mensaje) return respuestaJson({ error: 'mensaje es obligatorio' }, 400)
+  const agenteIdSolicitado = textoSeguro(body?.agenteId)
 
   try {
     const supabase = crearClienteAdmin()
@@ -418,26 +346,57 @@ Deno.serve(async (req: Request) => {
     const contextoUsado =
       ctx.contactos.length + ctx.oportunidades.length + ctx.conversaciones.length
 
-    const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY')
-    if (anthropicKey) {
-      const respuesta = await responderConClaude(mensaje, contexto, anthropicKey)
-      if (respuesta) {
-        return respuestaJson(
-          { respuesta, fuente: 'claude', contextoUsado, coincidencias },
-          200,
-        )
+    // Agente opcional (body.agenteId): si existe en agentes, sus
+    // instrucciones se suman al system SIN quitar la restricción estricta
+    // de responder solo con el contexto del CRM, su nombre va al run y su
+    // modelo (si no está vacío) se usa como modelo forzado. Si no existe
+    // o la tabla aún no está disponible, se sigue sin agente.
+    let agente: JsonRecord | null = null
+    if (agenteIdSolicitado) {
+      try {
+        const { data, error: errorAgente } = await supabase
+          .from('agentes')
+          .select('*')
+          .eq('id', agenteIdSolicitado)
+          .maybeSingle()
+        if (errorAgente) {
+          console.error('No se pudo buscar el agente en chatbot:', errorAgente.message)
+        } else if (data) {
+          agente = data as JsonRecord
+        }
+      } catch (error) {
+        console.error('No se pudo buscar el agente en chatbot:', error)
       }
     }
 
-    const openaiKey = Deno.env.get('OPENAI_API_KEY')
-    if (openaiKey) {
-      const respuesta = await responderConOpenAI(mensaje, contexto, openaiKey)
-      if (respuesta) {
-        return respuestaJson(
-          { respuesta, fuente: 'openai', contextoUsado, coincidencias },
-          200,
-        )
-      }
+    const nombreAgente = agente ? textoSeguro(agente.nombre) : ''
+    const instruccionesAgente = agente ? textoSeguro(agente.instrucciones) : ''
+    const system = instruccionesAgente
+      ? SYSTEM_ESTRICTO +
+        (nombreAgente
+          ? `\n\nInstrucciones del agente ${nombreAgente}: ${instruccionesAgente}`
+          : `\n\nInstrucciones del agente: ${instruccionesAgente}`)
+      : SYSTEM_ESTRICTO
+    const modeloForzado = agente ? textoSeguro(agente.modelo) : ''
+
+    const resultado = await ejecutarIA({
+      system,
+      mensaje: `Pregunta: ${mensaje}\n\nDATOS DEL CRM:\n${contexto}`,
+      agenteNombre: nombreAgente || undefined,
+      agenteId: agente?.id ? String(agente.id) : null,
+      conversacionId: null,
+      ...(modeloForzado ? { modeloForzado } : {}),
+    })
+    if (resultado) {
+      return respuestaJson(
+        {
+          respuesta: resultado.texto,
+          fuente: resultado.proveedor,
+          contextoUsado,
+          coincidencias,
+        },
+        200,
+      )
     }
 
     return respuestaJson(

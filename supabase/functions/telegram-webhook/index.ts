@@ -1,6 +1,8 @@
 // Webhook de Telegram (demo): recibe updates, guarda contacto+mensaje y acusa recibo.
 // Secretos leídos: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (plataforma),
-// TELEGRAM_SECRET_TOKEN (opcional), TELEGRAM_BOT_TOKEN (opcional, para responder).
+// TELEGRAM_SECRET_TOKEN (opcional), TELEGRAM_BOT_TOKEN (opcional, para responder),
+// más las claves IA vía _shared/ia.ts: OPENROUTER_API_KEY / OPENROUTER_MODEL,
+// ANTHROPIC_API_KEY / CHATBOT_MODEL_CLAUDE, OPENAI_API_KEY / CHATBOT_MODEL_OPENAI.
 import {
   buscarOCrearContacto,
   crearClienteAdmin,
@@ -11,63 +13,11 @@ import {
   respuestaJson,
   textoSeguro,
 } from '../_shared/crm.ts'
+import { clasificarMensaje, ejecutarIA } from '../_shared/ia.ts'
 
-/**
- * Genera la respuesta automática SOLO si el modo lo permite (lo decide el
- * llamador). Usa Claude/OpenAI si hay clave en Secrets; si no, plantilla
- * local con el nombre del contacto. Nunca inventa datos comerciales.
- */
-async function generarRespuestaIA(nombreContacto: string, textoCliente: string): Promise<string> {
-  const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY')
-  const openaiKey = Deno.env.get('OPENAI_API_KEY')
-  const system =
-    'Eres el asistente de Nexo CRM. Responde breve y amable al cliente por Telegram, ' +
-    'sin inventar precios, productos ni compromisos. Di que un asesor revisará su mensaje si no sabes la respuesta.'
-  try {
-    if (anthropicKey) {
-      const r = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'x-api-key': anthropicKey,
-          'anthropic-version': '2023-06-01',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: Deno.env.get('CHATBOT_MODEL_CLAUDE') || 'claude-sonnet-4-5',
-          max_tokens: 400,
-          system,
-          messages: [{ role: 'user', content: `Cliente (${nombreContacto}): ${textoCliente}` }],
-        }),
-      })
-      if (r.ok) {
-        const j = await r.json()
-        const texto = (j.content ?? []).map((b: { text?: string }) => b.text ?? '').join('').trim()
-        if (texto) return texto
-      }
-    } else if (openaiKey) {
-      const r = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${openaiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: Deno.env.get('CHATBOT_MODEL_OPENAI') || 'gpt-4o-mini',
-          temperature: 0,
-          messages: [
-            { role: 'system', content: system },
-            { role: 'user', content: `Cliente (${nombreContacto}): ${textoCliente}` },
-          ],
-        }),
-      })
-      if (r.ok) {
-        const j = await r.json()
-        const texto = j.choices?.[0]?.message?.content?.trim()
-        if (texto) return texto
-      }
-    }
-  } catch (error) {
-    console.error('Proveedor IA no disponible en telegram-webhook:', error)
-  }
-  return `Hola ${nombreContacto}, gracias por tu mensaje. Lo recibimos en Nexo CRM y un asesor lo revisará en breve.`
-}
+const SYSTEM_TELEGRAM =
+  'Eres el asistente de Nexo CRM. Responde breve y amable al cliente por Telegram, ' +
+  'sin inventar precios, productos ni compromisos. Di que un asesor revisará su mensaje si no sabes la respuesta.'
 
 Deno.serve(async (req: Request) => {
   const cors = manejarCors(req)
@@ -119,6 +69,20 @@ Deno.serve(async (req: Request) => {
       autor: 'contacto',
     })
 
+    // Clasificación local por palabras clave (best-effort: si falla, se loguea).
+    const categoria = clasificarMensaje(texto)
+    try {
+      const { error: errorCategoria } = await supabase
+        .from('conversaciones')
+        .update({ categoria })
+        .eq('id', conversacion.id)
+      if (errorCategoria) {
+        console.error('No se pudo guardar la categoría IA:', errorCategoria.message)
+      }
+    } catch (error) {
+      console.error('No se pudo guardar la categoría IA:', error)
+    }
+
     // --- Control humano (HITL) EN SERVIDOR ---
     // Se relee el modo ACTUAL desde la BD (nunca de un caché del cliente):
     // si un humano tomó el control, una ejecución pendiente jamás envía.
@@ -136,7 +100,15 @@ Deno.serve(async (req: Request) => {
         conversacionId: conversacion.id,
       })
     } else {
-      const textoRespuesta = await generarRespuestaIA(nombre, texto)
+      const resultadoIA = await ejecutarIA({
+        system: SYSTEM_TELEGRAM,
+        mensaje: `Cliente ${nombre}: ${texto}`,
+        agenteNombre: 'Recepción',
+        conversacionId: conversacion.id,
+      })
+      const textoRespuesta =
+        resultadoIA?.texto?.trim() ||
+        `Hola ${nombre}, gracias por tu mensaje. Lo recibimos en Nexo CRM y un asesor lo revisará en breve.`
       const esBorrador = modo === 'copiloto'
       const { error: errorBorrador } = await supabase.from('mensajes').insert({
         id: crypto.randomUUID(),
@@ -177,6 +149,7 @@ Deno.serve(async (req: Request) => {
         ok: true,
         contactoId: contacto.id,
         conversacionId: conversacion.id,
+        categoria,
         modoControl: modo,
         respuestaAutomatica,
       },

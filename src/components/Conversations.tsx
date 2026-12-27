@@ -10,6 +10,7 @@ import type {
   Prioridad,
 } from '../types'
 import { generarId } from '../services/storage'
+import { obtenerSupabase } from '../services/supabase'
 
 type FiltroEstado = 'Todos' | EstadoConversacion
 type FiltroCanal = 'Todos' | Canal
@@ -53,6 +54,8 @@ export default function Conversations({
   const [seleccionadaId, setSeleccionadaId] = useState<string | null>(null)
   const [respuesta, setRespuesta] = useState('')
   const [errorRespuesta, setErrorRespuesta] = useState('')
+  const [mensajeEnvio, setMensajeEnvio] = useState('')
+  const [enviandoRespuesta, setEnviandoRespuesta] = useState(false)
 
   const [mostrarFormulario, setMostrarFormulario] = useState(false)
   const [nuevoContactoId, setNuevoContactoId] = useState('')
@@ -96,27 +99,111 @@ export default function Conversations({
     : null
   const modoControlActual: ModoControl = seleccionada?.modoControl ?? 'humano'
 
-  function enviarRespuesta(e: FormEvent) {
+  async function enviarRespuesta(e: FormEvent) {
     e.preventDefault()
-    if (!seleccionada) return
+    if (!seleccionada || enviandoRespuesta) return
     const contenido = respuesta.trim()
     if (!contenido) {
       setErrorRespuesta('Escribe una respuesta antes de enviar.')
       return
     }
-    const msg: Message = {
-      id: generarId(),
-      autor: 'agente',
-      contenido,
-      fecha: new Date().toISOString(),
-    }
-    onActualizar({
-      ...seleccionada,
-      mensajes: [...seleccionada.mensajes, msg],
-      fechaUltimoMensaje: msg.fecha,
-    })
-    setRespuesta('')
     setErrorRespuesta('')
+    setMensajeEnvio('')
+    setEnviandoRespuesta(true)
+    try {
+      // 1) Intento de entrega real vía Edge Function enviar-respuesta.
+      let entregadoPorServidor = false
+      const supabase = obtenerSupabase()
+      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined
+      const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+      if (supabase && supabaseUrl && anonKey) {
+        try {
+          const { data } = await supabase.auth.getSession()
+          const accessToken = data.session?.access_token
+          if (accessToken) {
+            const res = await fetch(`${supabaseUrl}/functions/v1/enviar-respuesta`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                apikey: anonKey,
+                Authorization: `Bearer ${accessToken}`,
+              },
+              body: JSON.stringify({ conversacionId: seleccionada.id, texto: contenido }),
+            })
+            if (!res.ok) throw new Error(`HTTP ${res.status}`)
+            const respuestaServidor = (await res.json()) as {
+              ok?: unknown
+              mensaje?: {
+                id?: unknown
+                autor?: unknown
+                contenido?: unknown
+                fecha?: unknown
+                es_borrador?: unknown
+                esBorrador?: unknown
+              }
+              detalle?: unknown
+            }
+            const mensajeServidor = respuestaServidor?.mensaje
+            if (mensajeServidor && typeof mensajeServidor.contenido === 'string') {
+              const mensaje: Message = {
+                id:
+                  typeof mensajeServidor.id === 'string' && mensajeServidor.id
+                    ? mensajeServidor.id
+                    : generarId(),
+                autor:
+                  mensajeServidor.autor === 'contacto' ? 'contacto' : 'agente',
+                contenido: mensajeServidor.contenido,
+                fecha:
+                  typeof mensajeServidor.fecha === 'string' && mensajeServidor.fecha
+                    ? mensajeServidor.fecha
+                    : new Date().toISOString(),
+                esBorrador: Boolean(
+                  mensajeServidor.es_borrador ?? mensajeServidor.esBorrador ?? false,
+                ),
+              }
+              // Omitir esBorrador cuando es false para no alterar la forma local habitual.
+              if (!mensaje.esBorrador) delete mensaje.esBorrador
+              onActualizar({
+                ...seleccionada,
+                mensajes: [...seleccionada.mensajes, mensaje],
+                fechaUltimoMensaje: mensaje.fecha,
+              })
+              setMensajeEnvio(
+                typeof respuestaServidor.detalle === 'string' && respuestaServidor.detalle
+                  ? respuestaServidor.detalle
+                  : 'Mensaje enviado al canal.',
+              )
+              entregadoPorServidor = true
+            }
+          }
+        } catch {
+          // Sin sesión / falla de red o del servidor: se conserva el flujo local.
+          entregadoPorServidor = false
+        }
+      }
+
+      // 2) Respaldo local: comportamiento anterior cuando no hubo entrega real.
+      if (!entregadoPorServidor) {
+        const msg: Message = {
+          id: generarId(),
+          autor: 'agente',
+          contenido,
+          fecha: new Date().toISOString(),
+        }
+        onActualizar({
+          ...seleccionada,
+          mensajes: [...seleccionada.mensajes, msg],
+          fechaUltimoMensaje: msg.fecha,
+        })
+        setMensajeEnvio(
+          'Guardado en el CRM; no se pudo confirmar el envío al canal.',
+        )
+      }
+      setRespuesta('')
+      setErrorRespuesta('')
+    } finally {
+      setEnviandoRespuesta(false)
+    }
   }
 
   function crearConversacion(e: FormEvent) {
@@ -327,6 +414,7 @@ export default function Conversations({
                   onClick={() => {
                     setSeleccionadaId(conv.id)
                     setErrorRespuesta('')
+                    setMensajeEnvio('')
                   }}
                 >
                   <span className="conv-item-nombre">
@@ -486,9 +574,18 @@ export default function Conversations({
                 {errorRespuesta && (
                   <p className="mensaje-error">{errorRespuesta}</p>
                 )}
+                {mensajeEnvio && (
+                  <p className="mensaje-exito" role="status">
+                    {mensajeEnvio}
+                  </p>
+                )}
                 <p>Respuesta simulada: no se envía a ninguna plataforma externa.</p>
-                <button type="submit" className="btn btn-primary">
-                  Enviar respuesta simulada
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={enviandoRespuesta}
+                >
+                  {enviandoRespuesta ? 'Enviando…' : 'Enviar respuesta simulada'}
                 </button>
               </form>
             </>

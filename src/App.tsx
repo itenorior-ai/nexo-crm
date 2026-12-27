@@ -11,6 +11,7 @@ import Tasks from './components/Tasks'
 import Integrations from './components/Integrations'
 import type { ConfiguracionCanal } from './components/Integrations'
 import Chatbot from './components/Chatbot'
+import AgentStudio from './components/AgentStudio'
 import {
   cargarConfiguraciones,
   cargarDesdeSupabase,
@@ -31,6 +32,7 @@ type Seccion =
   | 'tareas'
   | 'integraciones'
   | 'chatbot'
+  | 'agentes'
 type OrigenDatos = 'supabase' | 'local'
 
 const TITULOS: Record<Seccion, string> = {
@@ -42,6 +44,7 @@ const TITULOS: Record<Seccion, string> = {
   tareas: 'Tareas',
   integraciones: 'Integraciones',
   chatbot: 'Chatbot IA',
+  agentes: 'Agentes de IA',
 }
 
 /** Comparación estable (por id) para evitar bucles Realtime <-> guardado. */
@@ -80,6 +83,7 @@ export default function App() {
     localStorage.getItem('nexo-tema') === 'oscuro' ? 'oscuro' : 'claro',
   )
   const [consultaGlobal, setConsultaGlobal] = useState('')
+  const [agentesCopiloto, setAgentesCopiloto] = useState<{ id: string; nombre: string }[]>([])
   const datosRef = useRef<CRMData>(VACIO)
 
   useEffect(() => {
@@ -134,6 +138,24 @@ export default function App() {
               setConfiguraciones(await cargarConfiguraciones())
             } catch {
               setConfiguraciones({})
+            }
+            try {
+              const sb = obtenerSupabase()
+              if (sb) {
+                const { data } = await sb
+                  .from('agentes')
+                  .select('id, nombre')
+                  .eq('estado', 'activo')
+                  .order('nombre')
+                setAgentesCopiloto(
+                  ((data ?? []) as { id: string; nombre: string }[]).map((a) => ({
+                    id: a.id,
+                    nombre: a.nombre,
+                  })),
+                )
+              }
+            } catch {
+              setAgentesCopiloto([])
             }
           } else {
             // Workspace vacío: primer uso (siembra) o usuario sin datos propios.
@@ -333,6 +355,7 @@ export default function App() {
     { id: 'tareas', etiqueta: 'Tareas' },
     { id: 'integraciones', etiqueta: 'Integraciones' },
     { id: 'chatbot', etiqueta: 'Chatbot IA' },
+    { id: 'agentes', etiqueta: 'Agentes IA' },
   ]
 
   const busqueda = consultaGlobal.trim().toLowerCase()
@@ -510,7 +533,8 @@ export default function App() {
               }
             />
           )}
-          {seccion === 'chatbot' && <Chatbot datos={datos} />}
+          {seccion === 'chatbot' && <Chatbot datos={datos} agentes={agentesCopiloto} />}
+          {seccion === 'agentes' && <AgentStudio />}
         </main>
       </div>
     </div>

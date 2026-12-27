@@ -29,6 +29,12 @@
 | 23 | Aislamiento entre workspaces | Usuario de otro workspace ve 0 datos del demo | `aislamiento@nexo.ejemplo`: panel en 0 y aviso de aislamiento; demo vuelve a 12 | ✅ Pasa | Navegador (2 sesiones) |
 | 24 | MCP tras RLS estricta | `resumen_dashboard` con service_role | Devuelve totales reales (12 contactos, $419,000) | ✅ Pasa | Handshake MCP por terminal |
 | 25 | Respuesta manual API → Telegram | Agente vía `crm-api` intenta entrega | 201 con `enviadoTelegram:false` esperado (chat ficticio 999000444) | ✅ Pasa (código) | Script terminal |
+| 26 | Envío real CRM → Telegram (función `enviar-respuesta` con JWT) | Mensaje del CRM llega al Telegram del usuario | 201 `enviado:true` "Enviado por Telegram" al chat real; rol/membresía validados en servidor | ✅ Pasa | Script terminal + Telegram del usuario |
+| 27 | Responder desde la bandeja (UI) | La respuesta escrita en la UI se entrega por Telegram | Mensaje de prueba de la bandeja visible en BD (autor agente) con entrega a Telegram | ✅ Pasa | Navegador + crm-api |
+| 28 | Clasificación automática | Mensaje de cotización → categoría Ventas en BD | Webhook simulado: `categoria: Ventas` en respuesta y guardada en BD | ✅ Pasa | Script terminal |
+| 29 | Agent Studio: agentes BD | 7 agentes semilla visibles | Recepción y Clasificador `activo`, resto `borrador`; tabla en UI | ✅ Pasa | REST + navegador |
+| 30 | Registro de ejecuciones IA | Cada llamada IA/local deja rastro en `agente_runs` | Run `omitido` (sin claves IA) con detalle de costo no calculado | ✅ Pasa | REST (service role) |
+| 31 | Copiloto con OpenRouter | Responde vía OpenRouter si hay clave | Sin `OPENROUTER_API_KEY` aún: responde `fuente: local` (etiquetado) | ⏳ Bloqueada | Requiere la clave del usuario |
 
 ## Notas
 - Usuario demo de pruebas: `demo@nexo.ejemplo` (confirmado por Admin API; su

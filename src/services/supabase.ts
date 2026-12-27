@@ -47,12 +47,22 @@ interface ContactoRow extends Omit<Contact, 'canalOrigen' | 'fechaRegistro'> {
 interface ConversacionRow
   extends Omit<
     Conversation,
-    'contactoId' | 'mensajes' | 'fechaUltimoMensaje' | 'modoControl' | 'motivoEscalamiento'
+    | 'contactoId'
+    | 'mensajes'
+    | 'fechaUltimoMensaje'
+    | 'modoControl'
+    | 'motivoEscalamiento'
+    | 'categoria'
+    | 'resumenIA'
+    | 'asignadoA'
   > {
   contacto_id: string
   fecha_ultimo_mensaje: string
   modo_control?: string
   motivo_escalamiento?: string
+  categoria?: string
+  resumen_ia?: string
+  asignado_a?: string
 }
 interface MensajeRow extends Omit<Message, 'fecha' | 'esBorrador'> {
   conversacion_id: string
@@ -145,6 +155,9 @@ export async function cargarDesdeSupabase(): Promise<CRMData | null> {
           ? (f.modo_control as ModoControl)
           : 'humano',
       motivoEscalamiento: f.motivo_escalamiento ?? '',
+      categoria: f.categoria ?? '',
+      resumenIA: f.resumen_ia ?? '',
+      asignadoA: f.asignado_a ?? '',
     })),
     oportunidades: oportunidadesRows.map((f) => ({
       id: f.id,
@@ -203,6 +216,9 @@ async function ejecutarGuardado(datos: CRMData): Promise<void> {
     estado: c.estado, etiquetas: c.etiquetas,
     modo_control: c.modoControl ?? 'humano',
     motivo_escalamiento: c.motivoEscalamiento ?? '',
+    categoria: c.categoria ?? '',
+    resumen_ia: c.resumenIA ?? '',
+    asignado_a: c.asignadoA ?? '',
   }))
   const filasMensajes = datos.conversaciones.flatMap((c) =>
     c.mensajes.map((m) => ({

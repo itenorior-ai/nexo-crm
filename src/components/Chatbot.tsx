@@ -2,10 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import type { CRMData } from '../types'
 import './Chatbot.css'
 
+interface Coincidencias {
+  contactos: number
+  conversaciones: number
+  oportunidades: number
+}
+
 interface MensajeChat {
   autor: 'usuario' | 'asistente'
   texto: string
   fuente?: string
+  coincidencias?: Coincidencias
 }
 
 const SUGERENCIAS = [
@@ -310,15 +317,49 @@ function responderLocal(pregunta: string, datos: CRMData): string {
 function etiquetaFuente(fuente: string | undefined): string {
   if (!fuente) return 'vía servidor'
   const f = fuente.toLowerCase()
+  if (f.includes('openrouter')) return 'vía OpenRouter'
   if (f.includes('claude')) return 'vía Claude'
   if (f.includes('chatgpt') || f.includes('openai') || f.includes('gpt')) return 'vía ChatGPT'
   if (f.includes('local')) return 'modo local'
   return fuente
 }
 
-export default function Chatbot({ datos }: { datos: CRMData }) {
+function extraerCoincidencias(valor: unknown): Coincidencias | undefined {
+  if (!valor || typeof valor !== 'object') return undefined
+  const registro = valor as Record<string, unknown>
+  const numero = (v: unknown): number =>
+    typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.trunc(v) : 0
+  const coincidencias: Coincidencias = {
+    contactos: numero(registro.contactos),
+    conversaciones: numero(registro.conversaciones),
+    oportunidades: numero(registro.oportunidades),
+  }
+  if (coincidencias.contactos === 0 && coincidencias.conversaciones === 0 && coincidencias.oportunidades === 0) {
+    return undefined
+  }
+  return coincidencias
+}
+
+function textoCoincidencias(coincidencias: Coincidencias | undefined): string | null {
+  if (!coincidencias) return null
+  const partes: string[] = []
+  if (coincidencias.contactos > 0) {
+    partes.push(`${coincidencias.contactos} contacto${coincidencias.contactos === 1 ? '' : 's'}`)
+  }
+  if (coincidencias.oportunidades > 0) {
+    partes.push(`${coincidencias.oportunidades} oportunidad${coincidencias.oportunidades === 1 ? '' : 'es'}`)
+  }
+  if (coincidencias.conversaciones > 0) {
+    partes.push(`${coincidencias.conversaciones} conversación${coincidencias.conversaciones === 1 ? '' : 'es'}`)
+  }
+  if (partes.length === 0) return null
+  return `Basado en: ${partes.join(' · ')}`
+}
+
+export default function Chatbot({ datos, agentes }: { datos: CRMData; agentes?: { id: string; nombre: string }[] }) {
   const [mensajes, setMensajes] = useState<MensajeChat[]>(MENSAJES_BIENVENIDA)
   const [borrador, setBorrador] = useState('')
+  const [agenteId, setAgenteId] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [avisoError, setAvisoError] = useState<string | null>(null)
   const finRef = useRef<HTMLDivElement | null>(null)
@@ -346,6 +387,7 @@ export default function Chatbot({ datos }: { datos: CRMData }) {
 
     let respuesta: string | null = null
     let fuente: string | undefined
+    let coincidencias: Coincidencias | undefined
 
     if (supabaseUrl && anonKey) {
       try {
@@ -356,13 +398,14 @@ export default function Chatbot({ datos }: { datos: CRMData }) {
             apikey: anonKey,
             Authorization: `Bearer ${anonKey}`,
           },
-          body: JSON.stringify({ mensaje: texto }),
+          body: JSON.stringify(agenteId ? { mensaje: texto, agenteId } : { mensaje: texto }),
         })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const data = (await res.json()) as { respuesta?: unknown; fuente?: unknown }
+        const data = (await res.json()) as { respuesta?: unknown; fuente?: unknown; coincidencias?: unknown }
         if (typeof data.respuesta === 'string' && data.respuesta.trim().length > 0) {
           respuesta = data.respuesta
           fuente = typeof data.fuente === 'string' ? data.fuente : undefined
+          coincidencias = extraerCoincidencias(data.coincidencias)
         } else {
           throw new Error('Respuesta sin contenido')
         }
@@ -382,7 +425,7 @@ export default function Chatbot({ datos }: { datos: CRMData }) {
 
     setMensajes((prev) => [
       ...prev,
-      { autor: 'asistente', texto: respuesta as string, fuente: etiquetaFuente(fuente) },
+      { autor: 'asistente', texto: respuesta as string, fuente: etiquetaFuente(fuente), coincidencias },
     ])
     setEnviando(false)
   }
@@ -422,6 +465,26 @@ export default function Chatbot({ datos }: { datos: CRMData }) {
         ))}
       </div>
 
+      {agentes && agentes.length > 0 && (
+        <label className="chat-field chat-agente-field">
+          <span className="chat-field-etiqueta">Agente</span>
+          <select
+            className="chat-agente-select"
+            value={agenteId}
+            onChange={(e) => setAgenteId(e.target.value)}
+            disabled={enviando}
+            aria-label="Agente"
+          >
+            <option value="">Agente: Automático (sistema)</option>
+            {agentes.map((agente) => (
+              <option key={agente.id} value={agente.id}>
+                {agente.nombre}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
       {avisoError && (
         <p className="chat-error" role="alert">
           {avisoError}
@@ -437,10 +500,15 @@ export default function Chatbot({ datos }: { datos: CRMData }) {
             <span className="chat-autor">
               {mensaje.autor === 'usuario' ? 'Tú' : 'Chatbot'}
               {mensaje.autor === 'asistente' && mensaje.fuente ? (
-                <span className="chat-fuente"> · {mensaje.fuente}</span>
+                <span className="chat-fuente">{mensaje.fuente}</span>
               ) : null}
             </span>
             <p className="chat-texto">{mensaje.texto}</p>
+            {mensaje.autor === 'asistente' && textoCoincidencias(mensaje.coincidencias) ? (
+              <div className="chat-chips">
+                <span className="chat-chip-ref">{textoCoincidencias(mensaje.coincidencias)}</span>
+              </div>
+            ) : null}
           </div>
         ))}
         {enviando && (

@@ -46,6 +46,12 @@ export interface Conversation {
   /** Modo de control humano/IA (HITL). Default 'humano' en BD. */
   modoControl?: ModoControl
   motivoEscalamiento?: string
+  /** Clasificación IA validada (Ventas, Soporte, Quejas, …). '' = sin clasificar. */
+  categoria?: string
+  /** Resumen generado por IA (Fase 3). */
+  resumenIA?: string
+  /** Responsable asignado (correo/nombre visible). '' = sin asignar. */
+  asignadoA?: string
 }
 
 export interface Opportunity {
